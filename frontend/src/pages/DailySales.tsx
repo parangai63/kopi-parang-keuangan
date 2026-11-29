@@ -73,7 +73,7 @@ export default function DailySalesPage() {
                   return (
                     <button
                       key={d.date}
-                      className={`day ${cls} ${selected === d.date ? "sel" : ""} ${d.date === today ? "today" : ""}`}
+                      className={`day ${cls} ${selected === d.date ? "is-selected" : ""} ${d.date === today ? "today" : ""}`}
                       onClick={() => pick(d.date)}
                       aria-label={`${tgl(d.date)} ${d.calc.status || "kosong"}`}
                     >
