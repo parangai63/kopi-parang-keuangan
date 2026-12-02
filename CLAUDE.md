@@ -32,6 +32,7 @@ backend/src/engine/engine.ts     mesin hitung murni (compute, calcDay, generalLe
 backend/src/services/            business logic + Prisma + audit (ledgerService memuat DB → input mesin)
 backend/src/routes/index.ts      semua route + hak akses per peran
 backend/prisma/schema.prisma     model data; seed.ts = data dummy, seed-legacy.ts = impor file Excel v2 langsung (excelData.ts)
+backend/src/services/backupExcel/ cadangan Excel format v2 (olah XML template backend/templates/laporan-keuangan-v2.xlsx)
 frontend/src/pages/              satu halaman per menu
 frontend/src/components/reports/ ReportTable + buildRows (tampilan & ekspor dari definisi yang sama)
 ```
@@ -42,6 +43,7 @@ frontend/src/components/reports/ ReportTable + buildRows (tampilan & ekspor dari
 cd backend && npm run dev            # API :4100 (butuh .env, lihat .env.example)
 cd frontend && npm run dev           # UI :5174
 cd backend && npm run check:patokan  # harus "Semua angka cocok"
+cd backend && npm run check:backup   # cadangan Excel format v2: harus "Semua pemeriksaan cocok"
 cd backend && npx tsc --noEmit       # typecheck backend
 cd frontend && npm run build         # typecheck + build frontend
 ```

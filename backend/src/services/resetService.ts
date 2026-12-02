@@ -2,7 +2,7 @@
 // (mis. membersihkan data dummy hasil `npm run seed`).
 //
 // Pengecualian tertulis dari aturan "hapus = soft delete" (spesifikasi: Reset data). Pengaman:
-// hanya owner, pratinjau + cadangan JSON, konfirmasi ketik RESET + PIN owner, satu transaksi database,
+// hanya owner, pratinjau + cadangan (Excel format v2 atau JSON), konfirmasi ketik RESET + PIN owner, satu transaksi database,
 // audit log TIDAK ikut dihapus dan reset itu sendiri dicatat. Bisa dimatikan dengan KPK_ALLOW_RESET=0.
 //
 // Dihapus : omzet harian (+ bon), semua jurnal (termasuk arsip jurnal sistem), aset tetap, SSPD, angka
@@ -17,6 +17,7 @@ import { SessionUser } from "../middleware/auth";
 import { badRequest, forbidden, HttpError } from "../utils/httpError";
 import { jsonSafe } from "../utils/money";
 import { logAudit } from "./auditService";
+import { buildExcelBackup } from "./backupExcelService";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -90,6 +91,12 @@ export async function resetBackup() {
     opsMonthlyFigures: await db.opsMonthlyFigure.findMany(),
     periodClosings: await db.periodClosing.findMany(),
   });
+}
+
+/** Cadangan Excel: semua data dalam format KOPI_PARANG_LAPORAN_KEUANGAN_2026_v2.xlsx (lihat backupExcelService). */
+export async function resetBackupExcel() {
+  assertEnabled();
+  return buildExcelBackup();
 }
 
 export async function executeReset(user: SessionUser, body: { confirm?: unknown; pin?: unknown }) {

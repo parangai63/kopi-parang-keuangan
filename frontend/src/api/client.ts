@@ -49,6 +49,20 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   return data as T;
 }
 
+/** Unduh file biner (mis. .xlsx/.zip). Nama file dari header Content-Disposition server. */
+export async function apiDownload(path: string): Promise<{ blob: Blob; filename: string }> {
+  const headers: Record<string, string> = {};
+  if (fiscalYear !== null) headers["X-Fiscal-Year"] = String(fiscalYear);
+  const res = await fetch(`${API_URL}/api${path}`, { credentials: "include", headers });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    if (res.status === 401) window.dispatchEvent(new Event("kpk:unauthorized"));
+    throw new ApiError(res.status, data?.message ?? `Permintaan gagal (${res.status}).`);
+  }
+  const filename = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "unduhan";
+  return { blob: await res.blob(), filename };
+}
+
 export const qs = (params: Record<string, string | number | undefined | null>) => {
   const p = Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== "");
   return p.length ? "?" + new URLSearchParams(p.map(([k, v]) => [k, String(v)])).toString() : "";

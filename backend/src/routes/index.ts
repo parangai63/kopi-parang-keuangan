@@ -105,4 +105,5 @@ apiRoutes.put("/users/:id", ownerOnly, h(admin.putUser));
 apiRoutes.get("/audit-logs", ownerOnly, h(admin.getAuditLogs));
 apiRoutes.get("/reset/preview", ownerOnly, h(admin.getResetPreview));
 apiRoutes.get("/reset/backup", ownerOnly, h(admin.getResetBackup));
+apiRoutes.get("/reset/backup.xlsx", ownerOnly, h(admin.getResetBackupExcel));
 apiRoutes.post("/reset", ownerOnly, h(admin.postReset));

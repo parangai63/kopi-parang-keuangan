@@ -30,19 +30,31 @@ function items(c: Preview): string[] {
 
 const backupName = () => `cadangan-reset-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`;
 
+function save(blob: Blob, filename: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+type Format = "excel" | "json";
+
 /**
  * Reset data (owner): kosongkan semua data transaksi, mis. data dummy/percobaan, supaya bisa mulai dengan data asli.
- * Alur: pratinjau → unduh cadangan → ketik RESET + PIN → hapus.
+ * Alur: pratinjau → unduh cadangan (Excel format laporan v2 atau JSON) → ketik RESET + PIN → hapus.
  */
 export default function ResetPanel() {
   const toast = useToast();
   const [p, setP] = useState<Preview | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [backedUp, setBackedUp] = useState(false);
+  const [saved, setSaved] = useState<Record<Format, boolean>>({ excel: false, json: false });
+  const backedUp = saved.excel || saved.json;
   const [confirm, setConfirm] = useState("");
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
+  const [downloading, setDownloading] = useState<Format | null>(null);
 
   async function load() {
     setLoading(true);
@@ -59,26 +71,26 @@ export default function ResetPanel() {
   function close() {
     setP(null);
     setError("");
-    setBackedUp(false);
+    setSaved({ excel: false, json: false });
     setConfirm("");
     setPin("");
   }
 
-  async function download() {
-    setBusy(true);
+  async function download(format: Format) {
+    setDownloading(format);
     try {
-      const data = await resetApi.backup();
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = backupName();
-      a.click();
-      URL.revokeObjectURL(a.href);
-      setBackedUp(true);
+      if (format === "excel") {
+        const f = await resetApi.backupExcel();
+        save(f.blob, f.filename);
+      } else {
+        const data = await resetApi.backup();
+        save(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }), backupName());
+      }
+      setSaved((s) => ({ ...s, [format]: true }));
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Gagal mengunduh cadangan.", "error");
+      toast(e instanceof Error ? e.message : "Gagal mengunduh cadangan. Coba lagi.", "error");
     } finally {
-      setBusy(false);
+      setDownloading(null);
     }
   }
 
@@ -123,8 +135,19 @@ export default function ResetPanel() {
             </ul>
           </div>
           <div>
-            <p className="note" style={{ marginBottom: 6 }}><b>2. Unduh cadangan</b>: simpan file ini; berisi semua data sebelum dikosongkan.</p>
-            <button className="btn ghost" disabled={busy} onClick={download}>{backedUp ? "Cadangan sudah diunduh ✓ (unduh lagi)" : "Unduh cadangan (.json)"}</button>
+            <p className="note" style={{ marginBottom: 6 }}><b>2. Unduh cadangan</b>: simpan salah satu file ini (boleh keduanya); berisi semua data sebelum dikosongkan.</p>
+            <ul className="note" style={{ margin: "0 0 8px", paddingLeft: 18, lineHeight: 1.7 }}>
+              <li><b>Excel</b>: format laporan keuangan yang sama dengan file Excel lama (Laba Rugi, Neraca, Jurnal, dll.), bisa dibuka dan dicetak. Satu file per tahun buku; lebih dari satu tahun diunduh sebagai .zip.</li>
+              <li><b>JSON</b>: salinan data mentah yang paling lengkap, untuk tim teknis.</li>
+            </ul>
+            <div className="btns">
+              <button className="btn ghost" disabled={busy || !!downloading} onClick={() => download("excel")}>
+                {downloading === "excel" ? "Menyiapkan Excel…" : saved.excel ? "Excel sudah diunduh ✓ (unduh lagi)" : "Unduh cadangan Excel (.xlsx)"}
+              </button>
+              <button className="btn ghost" disabled={busy || !!downloading} onClick={() => download("json")}>
+                {downloading === "json" ? "Menyiapkan JSON…" : saved.json ? "JSON sudah diunduh ✓ (unduh lagi)" : "Unduh cadangan JSON (.json)"}
+              </button>
+            </div>
           </div>
           <div>
             <p className="note" style={{ marginBottom: 6 }}><b>3. Konfirmasi</b>: penghapusan tidak bisa dibatalkan.</p>
@@ -140,7 +163,7 @@ export default function ResetPanel() {
               <div className="btns">
                 <button className="btn danger" type="submit" disabled={!canRun}>{busy ? "Menghapus…" : "Kosongkan semua data"}</button>
                 <button type="button" className="btn ghost" disabled={busy} onClick={close}>Batal</button>
-                {!backedUp && <span className="note">Unduh cadangan dulu.</span>}
+                {!backedUp && <span className="note">Unduh cadangan Excel atau JSON dulu.</span>}
               </div>
             </form>
           </div>

@@ -1,5 +1,5 @@
 // Endpoint per modul. Satu file karena tiap modul hanya beberapa baris.
-import { api, qs } from "./client";
+import { api, apiDownload, qs } from "./client";
 import type {
   Account, AssetList, AuditRow, BalanceSheetReport, CashFlowReport, ClosingPreview, DailyDay, DailyMonth,
   Dashboard, EquityReport, EventItem, EventResult, GeneralLedgerReport, JournalPage, KasirOverview, Me, NoteSection, NotesReport, OpeningDetail, Party,
@@ -90,6 +90,8 @@ export interface ResetCounts {
 export const resetApi = {
   preview: () => api<ResetCounts & { empty: boolean }>("/reset/preview"),
   backup: () => api<unknown>("/reset/backup"),
+  /** Cadangan Excel format laporan v2; lebih dari satu tahun buku → .zip. */
+  backupExcel: () => apiDownload("/reset/backup.xlsx"),
   run: (body: { confirm: string; pin: string }) => api<ResetCounts>("/reset", { method: "POST", body }),
 };
 

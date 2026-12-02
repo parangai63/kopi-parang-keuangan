@@ -162,6 +162,13 @@ export async function getResetBackup(_req: Request, res: Response) {
   res.setHeader("Content-Disposition", `attachment; filename="cadangan-reset-${stamp}.json"`);
   res.json(data);
 }
+export async function getResetBackupExcel(_req: Request, res: Response) {
+  const f = await reset.resetBackupExcel();
+  res.setHeader("Content-Type", f.contentType);
+  res.setHeader("Content-Disposition", `attachment; filename="${f.filename}"`);
+  res.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
+  res.send(f.body);
+}
 export async function postReset(req: Request, res: Response) {
   res.json(await reset.executeReset(req.user!, req.body ?? {}));
 }

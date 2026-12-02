@@ -1,5 +1,22 @@
 # Perubahan
 
+## 2 Desember 2026: cadangan Excel format laporan v2 di Reset data
+
+- Reset data → langkah 2 punya dua pilihan: **Unduh cadangan Excel (.xlsx)** dan **Unduh cadangan JSON**. Tombol
+  hapus aktif setelah salah satunya diunduh.
+- Excel: seluruh data dalam format `KOPI_PARANG_LAPORAN_KEUANGAN_2026_v2.xlsx` (19 sheet, gaya, rumus, 4 grafik,
+  validasi, komentar sama), satu file per tahun buku (`.zip` bila lebih dari satu), plus sheet LAMPIRAN JURNAL,
+  LAMPIRAN BON, LAMPIRAN DATA LAIN untuk data yang tidak ada di v2. Endpoint `GET /api/reset/backup.xlsx` (owner).
+- File diolah langsung di level XML (`backend/src/services/backupExcel/`) karena SheetJS membuang gaya dan ExcelJS
+  membuang grafik. Baris bisa disisipkan otomatis (rumus, nama range, filter, validasi, conditional formatting,
+  grafik, komentar ikut bergeser). Rumus ditulis tanpa nilai tersimpan dan dihitung ulang saat file dibuka.
+- Perbaikan rumus v2 di cadangan: saldo awal 3101 Ekuitas (AKUN!H21) merujuk selnya sendiri (circular reference).
+- `npm run check:backup`: data v2 → cadangan → dibaca ulang dengan pembaca `seed:legacy` → input sama dan angka
+  patokan cocok; skenario 2028 (kabisat, >3.000 jurnal, >18 aset, >6 event, Parang-ops) menguji penyisipan baris.
+  Diverifikasi juga sekali dengan mesin rumus terpisah (HyperFormula, tidak masuk repo): 16.287 sel rumus cadangan
+  = file v2 asli (kecuali nomor bukti jurnal otomatis `AUTO-…` dan sel yang di v2 macet circular reference).
+- Dependensi backend baru: `jszip`. `backend/vercel.json` menyertakan `templates/**`.
+
 ## 29 Oktober 2026 (malam): skrip migrasi membaca file Excel v2 langsung
 
 - `backend/prisma/excelData.ts` membaca `KOPI_PARANG_LAPORAN_KEUANGAN_2026_v2.xlsx` langsung (kolom input saja):
