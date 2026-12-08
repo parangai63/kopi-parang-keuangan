@@ -31,6 +31,7 @@ export function profitLossRows(r: ProfitLossReport): ReportRow[] {
     { label: "Pendapatan usaha", style: "h" },
     { label: "Penjualan cafe", style: "ind", values: v((p) => p.cafeRevenue) },
     { label: "Pendapatan event & non-cafe", style: "ind", values: v((p) => p.nonCafeRevenue) },
+    ...(r.revenueAccounts ?? []).map((a): ReportRow => ({ label: a.name, style: "ind", values: v((p) => p.extraRevenue?.[a.name] ?? 0) })),
     { label: "Pendapatan kotor", style: "sum", values: v((p) => p.grossRevenue) },
     { label: "Dikurangi: pajak restoran (PBJT)", style: "ind", values: v((p) => -p.restaurantTax) },
     { label: "Pendapatan bersih", style: "sum", values: v((p) => p.netRevenue) },

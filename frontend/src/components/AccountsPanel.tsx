@@ -9,7 +9,7 @@ import { ErrorBox, Field, Loading, Panel, Pill } from "./ui";
 import MoneyInput from "./MoneyInput";
 import type { Account } from "../types";
 import Select from "./Select";
-import { PARTY_TYPE_OPTIONS } from "../utils/options";
+import { NEW_ACCOUNT_KIND_OPTIONS, PARTY_TYPE_OPTIONS, newAccountBody, type NewAccountKind } from "../utils/options";
 
 interface EditState {
   account: Account;
@@ -33,7 +33,7 @@ export default function AccountsPanel() {
   const details = useApi(() => masterApi.openingDetails(), []);
   const parties = useApi(() => masterApi.parties(), []);
   const [edit, setEdit] = useState<EditState | null>(null);
-  const [adding, setAdding] = useState<{ code: string; name: string; description: string } | null>(null);
+  const [adding, setAdding] = useState<{ kind: NewAccountKind; name: string; description: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Tahun buku kedua dst.: saldo awal = saldo akhir tahun sebelumnya (dihitung server), tidak bisa diubah.
@@ -83,15 +83,31 @@ export default function AccountsPanel() {
     if (!adding) return;
     setBusy(true);
     try {
-      await masterApi.createAccount({
-        code: adding.code, name: adding.name, description: adding.description || null,
-        group: "BEBAN", normalSide: "D", cashCategory: "OPERASI", cashFlowLine: "OP6",
-      });
-      toast(`Akun "${adding.name}" ditambahkan.`);
+      const body = newAccountBody((accounts.data ?? []).map((a) => a.code), adding.kind, adding.name.trim(), adding.description || null);
+      await masterApi.createAccount(body);
+      toast(`Akun "${adding.name}" ditambahkan dengan kode ${body.code}.`);
       setAdding(null);
       accounts.reload();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Gagal menyimpan.", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Pindahkan akun tambahan yang salah jenis (mis. "Pendapatan Merchandise" terlanjur jadi beban 6112). */
+  async function changeKind(a: Account) {
+    const to = a.group === "BEBAN" ? "PENDAPATAN" : "BEBAN";
+    const label = to === "PENDAPATAN" ? "pendapatan usaha (kode 41xx)" : "beban usaha (kode 61xx)";
+    if (!window.confirm(`Pindahkan "${a.name}" menjadi akun ${label}? Kodenya diganti otomatis dan semua transaksi akun ini ikut pindah pos di Laba Rugi.`)) return;
+    setBusy(true);
+    try {
+      const r = await masterApi.changeAccountKind(a.id, to);
+      toast(r.message);
+      setEdit(null);
+      accounts.reload();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Gagal memindahkan jenis akun.", "error");
     } finally {
       setBusy(false);
     }
@@ -112,23 +128,37 @@ export default function AccountsPanel() {
       )}
       {canEdit && !adding && !edit && (
         <div className="btns" style={{ marginTop: 0, marginBottom: 12 }}>
-          <button className="btn ghost sm" onClick={() => setAdding({ code: "", name: "", description: "" })}>+ Akun beban baru</button>
+          <button className="btn ghost sm" onClick={() => setAdding({ kind: "PENDAPATAN", name: "", description: "" })}>+ Akun pendapatan baru</button>
+          <button className="btn ghost sm" onClick={() => setAdding({ kind: "BEBAN", name: "", description: "" })}>+ Akun beban baru</button>
         </div>
       )}
 
       {adding && (
         <form className="f" onSubmit={saveNew} style={{ marginBottom: 16 }}>
           <p className="note">
-            Akun baru saat ini hanya untuk <b>beban usaha</b> (kode 6112, 6113, …) agar otomatis tampil di Laba Rugi dan Arus Kas
-            (baris beban operasional lainnya). Untuk jenis akun lain, diskusikan dulu karena susunan Neraca perlu ikut diubah.
+            {adding.kind === "PENDAPATAN" ? (
+              <>Akun <b>pendapatan usaha</b> baru (kode 4103, 4104, …) tampil di Laba Rugi di bawah pendapatan cafe, ikut
+              pendapatan kotor, dan di Arus Kas sebagai penerimaan dari pelanggan. Contoh: Pendapatan Merchandise.</>
+            ) : (
+              <>Akun <b>beban usaha</b> baru (kode 6112, 6113, …) tampil di Laba Rugi dan Arus Kas
+              (baris beban operasional lainnya).</>
+            )}{" "}
+            Kodenya dibuat otomatis. Untuk jenis akun lain (aset, utang), diskusikan dulu karena susunan Neraca perlu ikut diubah.
           </p>
           <fieldset>
-            <Field label="Kode (61xx)"><input autoComplete="off" value={adding.code} onChange={(e) => setAdding({ ...adding, code: e.target.value })} /></Field>
+            <Field label="Jenis akun">
+              <Select
+                value={adding.kind}
+                options={NEW_ACCOUNT_KIND_OPTIONS}
+                onChange={(v) => setAdding({ ...adding, kind: v as NewAccountKind })}
+                ariaLabel="Jenis akun"
+              />
+            </Field>
             <Field label="Nama akun"><input autoComplete="off" value={adding.name} onChange={(e) => setAdding({ ...adding, name: e.target.value })} /></Field>
             <Field label="Keterangan"><input autoComplete="off" value={adding.description} onChange={(e) => setAdding({ ...adding, description: e.target.value })} /></Field>
           </fieldset>
           <div className="btns">
-            <button className="btn" type="submit" disabled={busy || !adding.code.trim() || !adding.name.trim()}>Simpan</button>
+            <button className="btn" type="submit" disabled={busy || !adding.name.trim()}>Simpan</button>
             <button type="button" className="btn ghost" onClick={() => setAdding(null)}>Batal</button>
           </div>
         </form>
@@ -197,6 +227,11 @@ export default function AccountsPanel() {
           )}
           <div className="btns">
             <button className="btn" type="submit" disabled={busy}>Simpan akun</button>
+            {edit.account.isCustom && (
+              <button type="button" className="btn ghost" disabled={busy} onClick={() => changeKind(edit.account)}>
+                {edit.account.group === "BEBAN" ? "Pindahkan ke pendapatan" : "Pindahkan ke beban"}
+              </button>
+            )}
             <button type="button" className="btn ghost" onClick={() => setEdit(null)}>Batal</button>
           </div>
         </form>

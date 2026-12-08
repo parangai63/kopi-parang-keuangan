@@ -89,5 +89,19 @@ const deprec2027 = R4.assets.reduce((a, x) => a + x.schedule.reduce((p, v) => p 
 check("Akumulasi penyusutan 31 Des 2027 = 2026 + penyusutan 2027", -R4.balanceSheet.closing.accumulatedDepreciation, -B3.accumulatedDepreciation + deprec2027);
 for (const c of R4.checks.filter((c) => c.level !== "warn")) flag(`Cek 2027: ${c.label}`, c.ok);
 
-console.log(fail ? `\n${fail} angka tidak cocok.` : "\nSemua angka cocok dengan Excel v2, dan skenario Parang-ops & tahun baru lolos.");
+console.log("\n== Skenario: akun pendapatan tambahan (4103 Pendapatan Merchandise) ==");
+const s5: EngineInput = readExcelV2().input;
+s5.accounts.push({ code: "4103", name: "Pendapatan Merchandise", group: "PENDAPATAN", normal: "K", cashCategory: "OPERASI", cashFlowLine: "OP1", openingBalance: 0 });
+s5.journal.push({
+  voucherNo: "TES-4103", date: "2026-03-15", debit: "Kas Tunai", credit: "Pendapatan Merchandise", amount: 1_250_000,
+  description: "Jual tumbler", event: "", party: "", receiptNo: "",
+});
+const R5 = compute(s5);
+check("Pendapatan Merchandise Maret di Laba Rugi", R5.profitLoss[3].extraRevenue["Pendapatan Merchandise"], 1250000);
+check("Pendapatan bersih Jan–Sep naik 1.250.000", R5.profitLossTotal.netRevenue, 795505902 + 1250000);
+check("Laba bersih Jan–Sep naik 1.250.000", R5.profitLossTotal.netProfit, -54996702 + 1250000);
+check("Total aset 30 Sep naik 1.250.000", R5.balanceSheet.closing.totalAssets, 101739014 + 1250000);
+for (const c of R5.checks.filter((c) => c.level !== "warn")) flag(`Cek: ${c.label}`, c.ok);
+
+console.log(fail ? `\n${fail} angka tidak cocok.` : "\nSemua angka cocok dengan Excel v2, dan skenario Parang-ops, tahun baru & akun pendapatan tambahan lolos.");
 process.exit(fail ? 1 : 0);

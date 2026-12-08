@@ -109,6 +109,9 @@ export async function postAccount(req: Request, res: Response) {
 export async function putAccount(req: Request, res: Response) {
   res.json({ id: await master.updateAccount(req.user!, intParam(req.params.id, "ID"), req.body ?? {}) });
 }
+export async function putAccountKind(req: Request, res: Response) {
+  res.json(await master.changeAccountKind(req.user!, intParam(req.params.id, "ID"), req.body?.kind));
+}
 export async function deleteAccount(req: Request, res: Response) {
   res.json(await master.removeAccount(req.user!, intParam(req.params.id, "ID")));
 }

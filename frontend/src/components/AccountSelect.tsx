@@ -1,12 +1,12 @@
 import { masterApi } from "../api";
-import { nextExpenseCode } from "../utils/options";
+import { NEW_ACCOUNT_KIND_OPTIONS, newAccountBody, type NewAccountKind } from "../utils/options";
 import Select from "./Select";
 import type { Account } from "../types";
 
 /**
  * Dropdown akun dikelompokkan per kelompok (ASET, LIABILITAS, …), bisa dicari per kode atau nama.
- * Nilai = id, atau nama jika `byName`. Dengan `onCreated` (khusus owner), akun beban 61xx baru bisa
- * ditambah langsung dari dropdown; kodenya dibuat otomatis. Akun beban tambahan (6112 dst.) juga bisa dihapus
+ * Nilai = id, atau nama jika `byName`. Dengan `onCreated` (khusus owner), akun baru bisa ditambah langsung dari
+ * dropdown sebagai pendapatan (41xx) atau beban (61xx); kodenya dibuat otomatis. Akun tambahan juga bisa dihapus
  * dari dropdown (yang sudah dipakai hanya dinonaktifkan); akun bawaan tidak.
  */
 export default function AccountSelect({
@@ -40,12 +40,13 @@ export default function AccountSelect({
       create={
         onCreated
           ? {
-              noun: "akun beban",
-              onCreate: async (name) => {
-                const code = nextExpenseCode(accounts.map((a) => a.code));
-                const r = await masterApi.createAccount({
-                  code, name, description: null, group: "BEBAN", normalSide: "D", cashCategory: "OPERASI", cashFlowLine: "OP6",
-                });
+              noun: "akun",
+              // Owner memilih jenisnya: pendapatan (41xx) atau beban (61xx); keduanya otomatis tampil di Laba Rugi.
+              types: NEW_ACCOUNT_KIND_OPTIONS,
+              onCreate: async (name, type) => {
+                const r = await masterApi.createAccount(
+                  newAccountBody(accounts.map((a) => a.code), (type ?? "BEBAN") as NewAccountKind, name),
+                );
                 onCreated();
                 return byName ? name : r.id;
               },

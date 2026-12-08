@@ -53,7 +53,7 @@ export interface Account {
   description: string | null;
   isActive: boolean;
   isUsed: boolean;
-  /** akun beban tambahan (6112 dst.) yang boleh dihapus dari dropdown; akun bawaan tidak */
+  /** akun tambahan (beban 6112 dst., pendapatan 4103 dst.) yang boleh dihapus/dipindah jenis; akun bawaan tidak */
   isCustom?: boolean;
 }
 
@@ -165,6 +165,8 @@ export interface JournalPage {
 export interface ProfitLoss {
   cafeRevenue: number;
   nonCafeRevenue: number;
+  /** pendapatan usaha tambahan per nama akun */
+  extraRevenue: Record<string, number>;
   grossRevenue: number;
   restaurantTax: number;
   netRevenue: number;
@@ -296,6 +298,8 @@ export interface TaxReport {
 export interface ProfitLossReport {
   year: number;
   closedMonth: number;
+  /** pendapatan usaha tambahan (41xx selain Pendapatan Cafe & non Cafe) */
+  revenueAccounts: { code: string; name: string }[];
   opexAccounts: { code: string; name: string }[];
   months: (ProfitLoss & { month: number })[];
   total: ProfitLoss;

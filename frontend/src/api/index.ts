@@ -102,6 +102,8 @@ export const masterApi = {
   saveAccount: (id: number, body: Partial<Account>) => api<Id>(`/accounts/${id}`, { method: "PUT", body }),
   createAccount: (body: Partial<Account>) => api<Id>("/accounts", { method: "POST", body }),
   removeAccount: (id: number) => api<RemoveResult>(`/accounts/${id}`, { method: "DELETE" }),
+  changeAccountKind: (id: number, kind: "BEBAN" | "PENDAPATAN") =>
+    api<{ id: number; code: string; message: string }>(`/accounts/${id}/kind`, { method: "PUT", body: { kind } }),
   openingDetails: () => api<OpeningDetail[]>("/opening-details"),
   saveOpeningDetails: (accountId: number, rows: { partyId: number; amount: number | null }[]) =>
     api<Id>(`/accounts/${accountId}/opening-details`, { method: "PUT", body: { rows } }),

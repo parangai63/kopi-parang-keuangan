@@ -70,6 +70,7 @@ apiRoutes.get("/accounts", staff, h(admin.getAccounts));
 apiRoutes.post("/accounts", ownerOnly, h(admin.postAccount));
 apiRoutes.put("/accounts/:id", ownerOnly, h(admin.putAccount));
 apiRoutes.delete("/accounts/:id", ownerOnly, h(admin.deleteAccount));
+apiRoutes.put("/accounts/:id/kind", ownerOnly, h(admin.putAccountKind));
 apiRoutes.get("/opening-details", staff, h(admin.getOpeningDetails));
 apiRoutes.put("/accounts/:id/opening-details", ownerOnly, h(admin.putOpeningDetails));
 apiRoutes.get("/settings", staff, h(admin.getSettings));

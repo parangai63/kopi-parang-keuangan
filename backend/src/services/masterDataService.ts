@@ -99,18 +99,40 @@ function validateAccount(i: AccountInput, partial: boolean): Prisma.AccountUpdat
   return data;
 }
 
-/** Laba Rugi & Neraca menyusun pos dari akun tertentu (lihat ACC di engine.ts); hanya beban usaha 61xx yang
- * otomatis ikut tampil di Laba Rugi. Akun kelompok lain akan hilang dari laporan dan membuat neraca tidak seimbang. */
+/**
+ * Jenis akun yang boleh ditambah owner. Laba Rugi & Neraca menyusun pos dari akun tertentu (lihat ACC di engine.ts);
+ * hanya beban usaha 61xx dan pendapatan usaha 41xx yang otomatis ikut tampil di Laba Rugi. Akun kelompok lain akan
+ * hilang dari laporan dan membuat neraca tidak seimbang.
+ */
+export type CustomAccountKind = "BEBAN" | "PENDAPATAN";
+const CUSTOM_KIND: Record<CustomAccountKind, { prefix: string; first: number; normal: NormalSide; cashFlowLine: string; label: string }> = {
+  BEBAN: { prefix: "61", first: 6112, normal: "D", cashFlowLine: "OP6", label: "beban usaha" },
+  PENDAPATAN: { prefix: "41", first: 4103, normal: "K", cashFlowLine: "OP1", label: "pendapatan usaha" },
+};
+
 function assertSupportedNewAccount(i: AccountInput) {
-  if (i.group !== "BEBAN" || !/^61\d{2}$/.test(i.code?.trim() ?? "")) {
-    throw badRequest("Akun baru saat ini hanya bisa berupa beban usaha dengan kode 61xx (mis. 6112), supaya ikut tampil di Laba Rugi.");
+  const code = i.code?.trim() ?? "";
+  const kind = i.group === "BEBAN" || i.group === "PENDAPATAN" ? CUSTOM_KIND[i.group] : null;
+  if (!kind || !new RegExp(`^${kind.prefix}\\d{2}$`).test(code)) {
+    throw badRequest("Akun baru hanya bisa berupa beban usaha (kode 61xx, mis. 6112) atau pendapatan usaha (kode 41xx, mis. 4103), supaya ikut tampil di Laba Rugi.");
   }
-  if (i.normalSide !== "D") throw badRequest("Akun beban bersaldo normal D.");
+  if (i.normalSide !== kind.normal) throw badRequest(`Akun ${kind.label} bersaldo normal ${kind.normal}.`);
+}
+
+/** Kode kosong berikutnya untuk jenis akun tambahan (6112… atau 4103…). */
+async function nextCustomCode(kind: CustomAccountKind): Promise<string> {
+  const k = CUSTOM_KIND[kind];
+  const used = new Set((await prisma.account.findMany({ where: { code: { startsWith: k.prefix } }, select: { code: true } })).map((a) => a.code));
+  for (let n = k.first; n <= Number(`${k.prefix}99`); n++) if (!used.has(String(n))) return String(n);
+  throw badRequest(`Kode akun ${k.label} ${k.prefix}xx sudah habis.`);
 }
 
 export async function createAccount(user: SessionUser, i: AccountInput) {
   assertSupportedNewAccount(i);
   const data = validateAccount(i, false) as Prisma.AccountCreateInput;
+  // Arus kas: pendapatan masuk "penerimaan dari pelanggan", beban ke "beban operasional lainnya".
+  data.cashCategory = "OPERASI";
+  data.cashFlowLine = CUSTOM_KIND[i.group as CustomAccountKind].cashFlowLine;
   const row = await prisma.account.create({ data });
   await logAudit(prisma, { userId: user.id, tableName: "accounts", recordId: row.id, action: "CREATE", after: row });
   return row.id;
@@ -135,9 +157,51 @@ export async function updateAccount(user: SessionUser, id: number, i: AccountInp
   return id;
 }
 
-/** Akun bawaan (35 akun Excel v2, beban s.d. 6111) tidak bisa dihapus; hanya akun beban 61xx tambahan (6112 dst.). */
+/**
+ * Akun bawaan (35 akun Excel v2) tidak bisa dihapus atau dipindah jenis; hanya akun tambahan:
+ * beban 61xx (6112 dst.) dan pendapatan 41xx (4103 dst.).
+ */
 const isCustomAccount = (a: { code: string; group: string; name: string }) =>
-  a.group === "BEBAN" && /^61\d{2}$/.test(a.code) && a.code > "6111" && !(Object.values(ACC) as string[]).includes(a.name);
+  !(Object.values(ACC) as string[]).includes(a.name) &&
+  ((a.group === "BEBAN" && /^61\d{2}$/.test(a.code) && a.code > "6111") ||
+    (a.group === "PENDAPATAN" && /^41\d{2}$/.test(a.code) && a.code > "4102"));
+
+/**
+ * Pindahkan akun tambahan ke jenis lain (beban ⇄ pendapatan), mis. "Pendapatan Merchandise" yang terlanjur dibuat
+ * sebagai beban 6112. Kode diganti ke nomor kosong jenis tujuan; semua jurnal yang memakai akun ini ikut pindah pos
+ * di Laba Rugi. Ditolak bila akun dipakai di bulan yang sudah ditutup, supaya laporan yang terkunci tidak berubah.
+ */
+export async function changeAccountKind(user: SessionUser, id: number, kind: unknown) {
+  if (kind !== "BEBAN" && kind !== "PENDAPATAN") throw badRequest("Jenis akun harus BEBAN atau PENDAPATAN.");
+  const before = await prisma.account.findUnique({ where: { id } });
+  if (!before) throw notFound("Akun tidak ditemukan.");
+  if (!isCustomAccount(before)) throw badRequest(`Jenis akun bawaan "${before.name}" tidak bisa diubah.`);
+  if (before.group === kind) throw badRequest(`Akun "${before.name}" sudah berjenis ${CUSTOM_KIND[kind].label}.`);
+  if (before.openingBalance !== 0n) throw badRequest("Akun yang punya saldo awal tidak bisa dipindah jenis.");
+
+  const settings = await prisma.setting.findMany({ select: { fiscalYear: true, closedMonth: true } });
+  const closedUpTo = new Map(settings.map((s) => [s.fiscalYear, s.closedMonth]));
+  const lines = await prisma.journalLine.findMany({
+    where: { accountId: id, entry: { voidedAt: null } },
+    select: { entry: { select: { date: true } } },
+  });
+  for (const l of lines) {
+    const iso = toISODate(l.entry.date);
+    const y = Number(iso.slice(0, 4));
+    const m = Number(iso.slice(5, 7));
+    if (m <= (closedUpTo.get(y) ?? 0)) {
+      throw locked(`Akun "${before.name}" sudah dipakai di bulan ${iso.slice(0, 7)} yang sudah ditutup. Buka kembali bulan itu dulu, lalu pindahkan jenisnya.`);
+    }
+  }
+
+  const k = CUSTOM_KIND[kind];
+  const after = await prisma.account.update({
+    where: { id },
+    data: { group: kind, code: await nextCustomCode(kind), normalSide: k.normal, cashCategory: "OPERASI", cashFlowLine: k.cashFlowLine },
+  });
+  await logAudit(prisma, { userId: user.id, tableName: "accounts", recordId: id, action: "UPDATE", before, after });
+  return { id, code: after.code, message: `Akun "${after.name}" dipindah ke ${k.label} dengan kode ${after.code}.` };
+}
 
 /** Hasil hapus opsi dari dropdown: dihapus permanen, atau dinonaktifkan karena sudah dipakai data lain. */
 export type RemoveResult = { id: number; removed: "deleted" | "deactivated"; message: string };

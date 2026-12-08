@@ -63,6 +63,10 @@ export const ACC = {
   BIAYA_LAIN: "Biaya Lainnya",
 } as const;
 
+/** Pendapatan usaha tambahan: kode 41xx selain dua akun bawaan (Pendapatan Cafe, Pendapatan non Cafe). */
+export const isExtraRevenueAccount = (a: { code: string; name: string }) =>
+  /^41\d{2}$/.test(a.code) && a.name !== ACC.PENDAPATAN_CAFE && a.name !== ACC.PENDAPATAN_NON_CAFE;
+
 export const CASH_FLOW_LINES = ["OP1", "OP2", "OP3", "OP4", "OP5", "OP6", "OP7", "IN1", "FN1", "FN2", "FN3"] as const;
 const OPERATING_LINES = ["OP1", "OP2", "OP3", "OP4", "OP5", "OP6", "OP7"];
 
@@ -279,8 +283,10 @@ export function compute(input: EngineInput): EngineResult {
 
   // ---------- laba rugi (Logika 4) ----------
   const opexAccounts = acc.filter((a) => a.code.startsWith("61"));
+  // Akun pendapatan usaha tambahan (mis. 4103 Pendapatan Merchandise) ikut pendapatan kotor.
+  const extraRevenueAccounts = acc.filter(isExtraRevenueAccount);
   const emptyPL = (): ProfitLoss => ({
-    cafeRevenue: 0, nonCafeRevenue: 0, grossRevenue: 0, restaurantTax: 0, netRevenue: 0, rawMaterial: 0,
+    cafeRevenue: 0, nonCafeRevenue: 0, extraRevenue: {}, grossRevenue: 0, restaurantTax: 0, netRevenue: 0, rawMaterial: 0,
     serving: 0, cogs: 0, grossProfit: 0, opex: {}, totalOpex: 0, operatingProfit: 0, ebitda: 0,
     otherIncome: 0, otherExpense: 0, otherNet: 0, netProfit: 0,
   });
@@ -289,7 +295,9 @@ export function compute(input: EngineInput): EngineResult {
     const g = (n: string) => mutations[n][m];
     const cafeRevenue = -g(ACC.PENDAPATAN_CAFE);
     const nonCafeRevenue = -g(ACC.PENDAPATAN_NON_CAFE);
-    const grossRevenue = cafeRevenue + nonCafeRevenue;
+    const extraRevenue: Record<string, number> = {};
+    for (const a of extraRevenueAccounts) extraRevenue[a.name] = -g(a.name);
+    const grossRevenue = cafeRevenue + nonCafeRevenue + Object.values(extraRevenue).reduce((s, v) => s + v, 0);
     const restaurantTax = g(ACC.PAJAK_RESTORAN);
     const netRevenue = grossRevenue - restaurantTax;
     const rawMaterial = g(ACC.BAHAN_BAKU);
@@ -306,7 +314,7 @@ export function compute(input: EngineInput): EngineResult {
     const otherNet = otherIncome - otherExpense;
     const netProfit = operatingProfit + otherNet;
     profitLoss.push({
-      cafeRevenue, nonCafeRevenue, grossRevenue, restaurantTax, netRevenue, rawMaterial, serving, cogs,
+      cafeRevenue, nonCafeRevenue, extraRevenue, grossRevenue, restaurantTax, netRevenue, rawMaterial, serving, cogs,
       grossProfit, opex, totalOpex, operatingProfit, ebitda, otherIncome, otherExpense, otherNet, netProfit,
     });
   }
@@ -314,11 +322,14 @@ export function compute(input: EngineInput): EngineResult {
   const profitLossTotal = emptyPL();
   for (const p of closedPL) {
     for (const k of Object.keys(p) as (keyof ProfitLoss)[]) {
-      if (k === "opex") continue;
+      if (k === "opex" || k === "extraRevenue") continue;
       (profitLossTotal[k] as number) += p[k] as number;
     }
   }
   for (const a of opexAccounts) profitLossTotal.opex[a.name] = closedPL.reduce((s, p) => s + p.opex[a.name], 0);
+  for (const a of extraRevenueAccounts) {
+    profitLossTotal.extraRevenue[a.name] = closedPL.reduce((s, p) => s + p.extraRevenue[a.name], 0);
+  }
 
   // ---------- neraca (Logika 5) ----------
   const balanceSheet = (open: boolean): BalanceSheet => {
