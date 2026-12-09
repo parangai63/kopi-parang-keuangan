@@ -11,6 +11,7 @@ import {
   DayStatus,
   EngineAccount,
   EngineDay,
+  EngineShift,
   EngineInput,
   EngineResult,
   EquityMonth,
@@ -73,8 +74,80 @@ export function lastDayOfMonth(year: number, month: number): string {
   return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
 }
 
-/** Spesifikasi Logika 1 — omzet harian per tanggal. */
+/** Urutan status dari yang paling perlu dicek; status hari per shift = status shift yang paling atas. */
+const STATUS_ORDER: DayStatus[] = ["Belum direalisasi", "EDC belum settle", "Cek selisih tunai", "OK"];
+
+/**
+ * Gabungan kedua shift ke kolom tingkat hari (dipakai jurnal otomatis, ringkasan bulan, cadangan Excel):
+ * setoran shift 1/2 → cashShift1/2, angka lain dijumlah (tetap null jika kedua shift kosong),
+ * bon dijumlah per karyawan.
+ */
+export function mergeShifts(date: string, shifts: EngineShift[]): EngineDay {
+  const sum = (k: "cashPos" | "edcPos" | "edcSettled" | "compliment" | "ownerBill" | "itemsSold" | "transactions") =>
+    shifts.some((s) => s[k] != null) ? shifts.reduce((t, s) => t + N(s[k]), 0) : null;
+  const bon: Record<string, number> = {};
+  for (const s of shifts) for (const b of s.bons) bon[b.party] = (bon[b.party] ?? 0) + N(b.amount);
+  const sorted = [...shifts].sort((a, b) => a.shift - b.shift);
+  return {
+    date,
+    cashPos: sum("cashPos"),
+    edcPos: sum("edcPos"),
+    cashShift1: shifts.find((s) => s.shift === 1)?.cashDeposit ?? null,
+    cashShift2: shifts.find((s) => s.shift === 2)?.cashDeposit ?? null,
+    edcSettled: sum("edcSettled"),
+    compliment: sum("compliment"),
+    ownerBill: sum("ownerBill"),
+    itemsSold: sum("itemsSold"),
+    transactions: sum("transactions"),
+    bons: Object.entries(bon).map(([party, amount]) => ({ party, amount })),
+    shifts: sorted,
+  };
+}
+
+/** Logika 1 untuk satu shift: rumus yang sama, dengan setoran shift itu sebagai satu-satunya setoran tunai. */
+export function calcShift(s: EngineShift, cashDiffThreshold = 50000): DayCalc {
+  return calcDayCombined({
+    date: "", cashPos: s.cashPos, edcPos: s.edcPos, cashShift1: s.cashDeposit, cashShift2: null,
+    edcSettled: s.edcSettled, compliment: s.compliment, ownerBill: s.ownerBill,
+    itemsSold: s.itemsSold, transactions: s.transactions, bons: s.bons,
+  }, cashDiffThreshold);
+}
+
+/**
+ * Spesifikasi Logika 1 — omzet harian per tanggal.
+ * Tanggal per shift: tiap shift dihitung sendiri, angka hari = jumlah kedua shift,
+ * status hari = status shift yang paling perlu dicek.
+ */
 export function calcDay(r: EngineDay, cashDiffThreshold = 50000): DayCalc {
+  if (!r.shifts?.length) return calcDayCombined(r, cashDiffThreshold);
+  const parts = ([1, 2] as const).map((no) => {
+    const s = r.shifts!.find((x) => x.shift === no);
+    return s ? calcShift(s, cashDiffThreshold) : calcShift({
+      shift: no, cashPos: null, edcPos: null, cashDeposit: null, edcSettled: null, compliment: null,
+      ownerBill: null, itemsSold: null, transactions: null, bons: [],
+    }, cashDiffThreshold);
+  });
+  const add = (k: "staffBon" | "totalPos" | "totalRealized" | "cashDiff" | "edcDiff" | "unexplainedCash" | "diffCost" | "netRevenue") =>
+    parts.reduce((t, p) => t + p[k], 0);
+  const netRevenue = add("netRevenue");
+  const transactions = r.shifts.reduce((t, s) => t + N(s.transactions), 0);
+  return {
+    staffBon: add("staffBon"),
+    totalPos: add("totalPos"),
+    totalRealized: add("totalRealized"),
+    cashDiff: add("cashDiff"),
+    edcDiff: add("edcDiff"),
+    unexplainedCash: add("unexplainedCash"),
+    diffCost: add("diffCost"),
+    netRevenue,
+    status: STATUS_ORDER.find((st) => parts.some((p) => p.status === st)) ?? "",
+    avgTicket: transactions ? netRevenue / transactions : null,
+    shifts: parts,
+  };
+}
+
+/** Rumus Logika 1 atas kolom tingkat hari (tanggal gabungan). */
+function calcDayCombined(r: EngineDay, cashDiffThreshold: number): DayCalc {
   const staffBon = r.bons.reduce((s, b) => s + N(b.amount), 0);
   const totalPos = N(r.cashPos) + N(r.edcPos);
   const noShift = r.cashShift1 == null && r.cashShift2 == null;

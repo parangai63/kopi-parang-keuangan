@@ -37,3 +37,35 @@ export function calcDay(r: Input, threshold: number): DayCalc {
     avgTicket: N(r.transactions) ? netRevenue / N(r.transactions) : null,
   };
 }
+
+export interface ShiftInput {
+  cashPos: number | null;
+  edcPos: number | null;
+  cashDeposit: number | null;
+  edcSettled: number | null;
+  compliment: number | null;
+  ownerBill: number | null;
+  transactions: number | null;
+  bonTotal: number;
+}
+
+/** Satu shift: rumus yang sama, setoran shift itu sebagai satu-satunya setoran tunai (engine.ts → calcShift). */
+export function calcShift(s: ShiftInput, threshold: number): DayCalc {
+  return calcDay({ ...s, cashShift1: s.cashDeposit, cashShift2: null }, threshold);
+}
+
+const STATUS_ORDER: DayStatus[] = ["Belum direalisasi", "EDC belum settle", "Cek selisih tunai", "OK"];
+
+/** Hari per shift = jumlah kedua shift; status = status shift yang paling perlu dicek (engine.ts → calcDay). */
+export function combineShifts(parts: DayCalc[], transactions: number): DayCalc {
+  const add = (k: "staffBon" | "totalPos" | "totalRealized" | "cashDiff" | "edcDiff" | "unexplainedCash" | "diffCost" | "netRevenue") =>
+    parts.reduce((t, p) => t + p[k], 0);
+  const netRevenue = add("netRevenue");
+  return {
+    staffBon: add("staffBon"), totalPos: add("totalPos"), totalRealized: add("totalRealized"), cashDiff: add("cashDiff"),
+    edcDiff: add("edcDiff"), unexplainedCash: add("unexplainedCash"), diffCost: add("diffCost"), netRevenue,
+    status: STATUS_ORDER.find((st) => parts.some((p) => p.status === st)) ?? "",
+    avgTicket: transactions ? netRevenue / transactions : null,
+    shifts: parts,
+  };
+}

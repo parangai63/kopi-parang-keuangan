@@ -91,6 +91,8 @@ export interface DayCalc {
   netRevenue: number;
   status: DayStatus;
   avgTicket: number | null;
+  /** tanggal per shift: hitungan shift 1 dan 2 */
+  shifts?: DayCalc[];
 }
 
 export interface DayBon {
@@ -110,9 +112,28 @@ export interface DailyDay {
   ownerBill: number | null;
   itemsSold: number | null;
   transactions: number | null;
+  /** bon tanggal gabungan (shift 0); tanggal per shift: bon ada di shifts[].bons */
   bons: DayBon[];
+  /** kosong = belum diisi, gabungan = data lama satu angka per hari, shift = diisi per shift */
+  mode: "kosong" | "gabungan" | "shift";
+  /** selalu 2 baris (shift 1 dan 2); kosong untuk tanggal gabungan */
+  shifts: DailyShift[];
   verifiedAt: string | null;
   calc: DayCalc;
+}
+
+export interface DailyShift {
+  shift: 1 | 2;
+  cashPos: number | null;
+  edcPos: number | null;
+  cashDeposit: number | null;
+  edcSettled: number | null;
+  compliment: number | null;
+  ownerBill: number | null;
+  itemsSold: number | null;
+  transactions: number | null;
+  bons: DayBon[];
+  calc: DayCalc | null;
 }
 
 export interface DailyMonth {

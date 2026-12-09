@@ -84,7 +84,7 @@ export async function resetBackup() {
     parties: await db.party.findMany(),
     events: await db.event.findMany(),
     eventNotes: await db.eventNote.findMany(),
-    dailySales: await db.dailySale.findMany({ include: { staffBons: true }, orderBy: { date: "asc" } }),
+    dailySales: await db.dailySale.findMany({ include: { staffBons: true, shifts: true }, orderBy: { date: "asc" } }),
     journalEntries: await db.journalEntry.findMany({ include: { lines: true }, orderBy: [{ date: "asc" }, { id: "asc" }] }),
     fixedAssets: await db.fixedAsset.findMany(),
     taxFilings: await db.taxFiling.findMany(),
@@ -114,7 +114,7 @@ export async function executeReset(user: SessionUser, body: { confirm?: unknown;
 
       // Urutan mengikuti foreign key: transaksi dulu, master data terakhir.
       await tx.journalEntry.deleteMany({}); // journal_lines ikut (cascade)
-      await tx.dailySale.deleteMany({}); // daily_staff_bons ikut (cascade)
+      await tx.dailySale.deleteMany({}); // daily_staff_bons & daily_sale_shifts ikut (cascade)
       await tx.fixedAsset.deleteMany({});
       await tx.taxFiling.deleteMany({});
       await tx.opsMonthlyFigure.deleteMany({});

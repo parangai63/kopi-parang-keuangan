@@ -5,6 +5,7 @@ import { EngineInput, EngineResult } from "../engine/types";
 import { toISODate } from "../utils/dates";
 import { toNum, toNum0 } from "../utils/money";
 import { getActiveSettings, getFirstFiscalYear, getSettingsForYear, toEngineSettings } from "./settingsService";
+import { dailyInclude, toEngineDay } from "./dailyMapping";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -30,7 +31,7 @@ export async function loadEngineInput(db: Db = prisma, settingsArg?: Setting, cl
     db.account.findMany({ orderBy: { code: "asc" } }),
     db.dailySale.findMany({
       where: { date: { gte: from, lt: to } },
-      include: { staffBons: { include: { party: true } } },
+      include: dailyInclude,
       orderBy: { date: "asc" },
     }),
     db.journalEntry.findMany({
@@ -56,19 +57,8 @@ export async function loadEngineInput(db: Db = prisma, settingsArg?: Setting, cl
       // Tahun pertama: saldo awal yang diinput di Daftar Akun. Tahun berikutnya: saldo akhir tahun sebelumnya.
       openingBalance: opening ? opening[a.name] ?? 0 : toNum0(a.openingBalance),
     })),
-    daily: daily.map((d) => ({
-      date: toISODate(d.date),
-      cashPos: toNum(d.cashPos),
-      edcPos: toNum(d.edcPos),
-      cashShift1: toNum(d.cashShift1),
-      cashShift2: toNum(d.cashShift2),
-      edcSettled: toNum(d.edcSettled),
-      compliment: toNum(d.compliment),
-      ownerBill: toNum(d.ownerBill),
-      itemsSold: d.itemsSold,
-      transactions: d.transactions,
-      bons: d.staffBons.map((b) => ({ party: b.party.name, amount: toNum0(b.amount) })),
-    })),
+    // Tanggal per shift masuk sebagai gabungan kedua shift (+ rincian shift untuk calcDay).
+    daily: daily.map((d) => toEngineDay(toISODate(d.date), d)),
     journal: entries.map((e) => {
       const debitLine = e.lines.find((l) => l.debit > 0n);
       const creditLine = e.lines.find((l) => l.credit > 0n);

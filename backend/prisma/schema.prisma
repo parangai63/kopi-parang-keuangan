@@ -253,20 +253,44 @@ model DailySale {
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
   staffBons DailyStaffBon[]
+  shifts    DailySaleShift[]
 
   @@map("daily_sales")
 }
 
-/// Bon karyawan per orang per hari. Σ per tanggal = staff_bon di rumus omzet harian.
+/// Angka per shift (1 atau 2). Jika satu tanggal punya baris di sini, tanggal itu "per shift":
+/// kolom uang di daily_sales tidak dipakai, dan tiap shift dihitung sendiri dengan rumus omzet harian.
+/// Tanggal tanpa baris di sini = "gabungan" (data lama dari Excel), dihitung dari kolom daily_sales.
+model DailySaleShift {
+  id           Int       @id @default(autoincrement())
+  dailySaleId  Int       @map("daily_sale_id")
+  shift        Int
+  cashPos      BigInt?   @map("cash_pos")
+  edcPos       BigInt?   @map("edc_pos")
+  cashDeposit  BigInt?   @map("cash_deposit")
+  edcSettled   BigInt?   @map("edc_settled")
+  compliment   BigInt?
+  ownerBill    BigInt?   @map("owner_bill")
+  itemsSold    Int?      @map("items_sold")
+  transactions Int?
+  dailySale    DailySale @relation(fields: [dailySaleId], references: [id], onDelete: Cascade)
+
+  @@unique([dailySaleId, shift])
+  @@map("daily_sale_shifts")
+}
+
+/// Bon karyawan per orang per hari, per shift (shift 0 = tanggal gabungan).
+/// Σ per tanggal = staff_bon di rumus omzet harian.
 model DailyStaffBon {
   id          Int       @id @default(autoincrement())
   dailySaleId Int       @map("daily_sale_id")
+  shift       Int       @default(0)
   partyId     Int       @map("party_id")
   amount      BigInt
   dailySale   DailySale @relation(fields: [dailySaleId], references: [id], onDelete: Cascade)
   party       Party     @relation(fields: [partyId], references: [id])
 
-  @@unique([dailySaleId, partyId])
+  @@unique([dailySaleId, shift, partyId])
   @@map("daily_staff_bons")
 }
 

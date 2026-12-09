@@ -50,6 +50,23 @@ export interface EngineDay {
   itemsSold: number | null;
   transactions: number | null;
   bons: StaffBon[];
+  /** Tanggal per shift: angka tiap shift. Kolom di atas = gabungan kedua shift (lihat mergeShifts).
+   * Kosong/undefined = tanggal gabungan (data lama). */
+  shifts?: EngineShift[];
+}
+
+/** Angka satu shift. null = belum diisi (beda dengan 0). */
+export interface EngineShift {
+  shift: 1 | 2;
+  cashPos: number | null;
+  edcPos: number | null;
+  cashDeposit: number | null;
+  edcSettled: number | null;
+  compliment: number | null;
+  ownerBill: number | null;
+  itemsSold: number | null;
+  transactions: number | null;
+  bons: StaffBon[];
 }
 
 export interface EngineJournal {
@@ -108,6 +125,8 @@ export interface DayCalc {
   netRevenue: number;
   status: DayStatus;
   avgTicket: number | null;
+  /** Hanya untuk tanggal per shift: hitungan tiap shift (index 0 = shift 1). Hari = jumlah kedua shift. */
+  shifts?: DayCalc[];
 }
 
 export interface DayRow extends EngineDay {
