@@ -176,6 +176,30 @@ async function main() {
   flag("REKAP OMZET merujuk OMZET HARIAN s.d. baris 370", rk.sheet.includes("&apos;OMZET HARIAN&apos;!$E$5:$E$370") && !rk.sheet.includes("$E$369"));
   console.log(`      ukuran file: ${(rt.buf.length / 1024).toFixed(0)} KB · ${rt.file}`);
 
+  console.log("\n== 3. Akun tambahan di sheet LABA RUGI ==");
+  const x3 = readExcelV2();
+  const extra: [string, string, "PENDAPATAN" | "BEBAN", string][] = [
+    ["4103", "Pendapatan Merchandise", "PENDAPATAN", "OP1"], ["4104", "Penjualan Biji Kopi", "PENDAPATAN", "OP1"],
+    ["6112", "Biaya Uji", "BEBAN", "OP6"], ["7102", "Bunga Uji", "PENDAPATAN", "OP2"], ["7202", "Denda Uji", "BEBAN", "OP2"],
+  ];
+  for (const [code, name, group, cashFlowLine] of extra) {
+    x3.input.accounts.push({ code, name, group, normal: group === "BEBAN" ? "D" : "K", cashCategory: "OPERASI", cashFlowLine, openingBalance: 0 });
+    x3.accountMeta[code] = { reportLine: null, description: null };
+    x3.input.journal.push({
+      ...x3.input.journal[0], voucherNo: `UJI-${code}`, date: "2026-09-10", event: "", amount: Number(code) * 100,
+      debit: group === "BEBAN" ? name : "Kas Tunai", credit: group === "BEBAN" ? "Kas Tunai" : name,
+    });
+  }
+  x3.input.accounts.sort((a, b) => a.code.localeCompare(b.code));
+  const r3 = await roundtrip("akun", x3.input, metaFrom(x3, x3.input));
+  compareResults("Hasil hitung", x3.input, r3.back.input);
+  const pl = (await sheetXml(r3.buf, "LABA RUGI")).sheet;
+  flag("Akun 41xx: baris 9–10, dijumlah di pendapatan kotor (baris 11)", pl.includes("&quot;Pendapatan Merchandise&quot;") && pl.includes("<f>N(O7)+N(O8)+N(O9)+N(O10)</f>"));
+  flag("Akun 61xx: baris 35, dijumlah di total beban usaha (baris 36)", pl.includes("+N(O34)+N(O35)</f>"));
+  flag("Persen akun tambahan dibagi pendapatan bersih (O13)", pl.includes("IFERROR(O9/O13,") && pl.includes("IFERROR(O35/O13,"));
+  flag("Akun 71xx & 72xx ikut baris lain-lain", pl.includes("&quot;Bunga Uji&quot;") && pl.includes("&quot;Denda Uji&quot;"));
+  console.log(`      ${r3.file}`);
+
   console.log(fail ? `\n${fail} pemeriksaan BEDA.` : "\nSemua pemeriksaan cocok.");
   process.exit(fail ? 1 : 0);
 }

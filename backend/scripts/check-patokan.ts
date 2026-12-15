@@ -64,6 +64,30 @@ check("Pembelian bahan Okt menurut jurnal Keuangan", R2.opsCheck[10].financePurc
 flag("Tanda selisih pembelian: Okt dalam toleransi, Nov melewati", !R2.opsCheck[10].purchaseFlag && R2.opsCheck[11].purchaseFlag);
 for (const c of R2.checks.filter((c) => c.level !== "warn")) flag(`Cek: ${c.label}`, c.ok);
 
+console.log("\n== Skenario: akun tambahan (merchandise 4103, beban 6112, lain-lain 7102 & 7202) ==");
+const sx: EngineInput = readExcelV2().input;
+const extra = (code: string, name: string, group: "PENDAPATAN" | "BEBAN", cashFlowLine: string) =>
+  ({ code, name, group, normal: group === "BEBAN" ? "D" : "K", cashCategory: "OPERASI", cashFlowLine, openingBalance: 0 }) as EngineInput["accounts"][number];
+sx.accounts.push(
+  extra("4103", "Pendapatan Merchandise", "PENDAPATAN", "OP1"), extra("6112", "Biaya Uji", "BEBAN", "OP6"),
+  extra("7102", "Bunga Uji", "PENDAPATAN", "OP2"), extra("7202", "Denda Uji", "BEBAN", "OP2"),
+);
+const jx = (debit: string, credit: string, amount: number) => sx.journal.push({ ...sx.journal[0], voucherNo: `UJI-${credit}`, date: "2026-09-10", debit, credit, amount, event: "" });
+jx("Kas Tunai", "Pendapatan Merchandise", 1000000);
+jx("Biaya Uji", "Kas Tunai", 200000);
+jx("Kas Tunai", "Bunga Uji", 50000);
+jx("Denda Uji", "Kas Tunai", 30000);
+const RX = compute(sx);
+const PX = RX.profitLossTotal;
+check("Merchandise tampil sebagai pendapatan", PX.extraRevenue["Pendapatan Merchandise"], 1000000);
+check("Pendapatan kotor naik 1.000.000", PX.grossRevenue - R.profitLossTotal.grossRevenue, 1000000);
+check("Laba kotor naik 1.000.000", PX.grossProfit - R.profitLossTotal.grossProfit, 1000000);
+check("Beban usaha naik 200.000", PX.totalOpex - R.profitLossTotal.totalOpex, 200000);
+check("Laba bersih naik 820.000", PX.netProfit - R.profitLossTotal.netProfit, 820000);
+check("Laba di Neraca = laba di Laba Rugi", RX.balanceSheet.closing.currentYearProfit, Math.round(PX.netProfit));
+check("PBJT tidak berubah", RX.tax[9].pbjtDue - R.tax[9].pbjtDue, 0);
+for (const c of RX.checks.filter((c) => c.level !== "warn")) flag(`Cek: ${c.label}`, c.ok);
+
 console.log("\n== Skenario: tahun buku baru 2027 (saldo awal dari saldo akhir Desember 2026) ==");
 const s3: EngineInput = readExcelV2().input;
 s3.settings.closedMonth = 12;

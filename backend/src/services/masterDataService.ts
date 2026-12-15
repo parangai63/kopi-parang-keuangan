@@ -99,18 +99,32 @@ function validateAccount(i: AccountInput, partial: boolean): Prisma.AccountUpdat
   return data;
 }
 
-/** Laba Rugi & Neraca menyusun pos dari akun tertentu (lihat ACC di engine.ts); hanya beban usaha 61xx yang
- * otomatis ikut tampil di Laba Rugi. Akun kelompok lain akan hilang dari laporan dan membuat neraca tidak seimbang. */
-function assertSupportedNewAccount(i: AccountInput) {
-  if (i.group !== "BEBAN" || !/^61\d{2}$/.test(i.code?.trim() ?? "")) {
-    throw badRequest("Akun baru saat ini hanya bisa berupa beban usaha dengan kode 61xx (mis. 6112), supaya ikut tampil di Laba Rugi.");
+/**
+ * Jenis akun yang boleh ditambah: Laba Rugi menjumlah akun-akun ini menurut awalan kodenya (lihat engine.ts).
+ * Akun jenis lain (aset, utang, HPP) akan hilang dari laporan. `builtinMax` = kode akun bawaan terakhir.
+ * Samakan dengan NEW_ACCOUNT_TYPES di frontend/src/utils/options.ts.
+ */
+const NEW_ACCOUNT_TYPES = [
+  { prefix: "41", label: "pendapatan usaha", group: "PENDAPATAN", normalSide: "K", cashFlowLine: "OP1", reportLine: "Pendapatan usaha", builtinMax: "4102" },
+  { prefix: "61", label: "beban usaha", group: "BEBAN", normalSide: "D", cashFlowLine: "OP6", reportLine: "Beban usaha", builtinMax: "6111" },
+  { prefix: "71", label: "pendapatan lain-lain", group: "PENDAPATAN", normalSide: "K", cashFlowLine: "OP2", reportLine: "Pendapatan lain-lain", builtinMax: "7101" },
+  { prefix: "72", label: "beban lain-lain", group: "BEBAN", normalSide: "D", cashFlowLine: "OP2", reportLine: "Beban lain-lain", builtinMax: "7201" },
+];
+const newAccountType = (code: string) => (/^\d{4}$/.test(code) ? NEW_ACCOUNT_TYPES.find((t) => code.startsWith(t.prefix)) : undefined);
+
+/** Periksa jenis akun baru, dan isi baris arus kas & pos laporan menurut jenisnya. */
+function withAccountType(i: AccountInput): AccountInput {
+  const t = newAccountType(i.code?.trim() ?? "");
+  if (!t) {
+    throw badRequest("Kode akun baru harus 41xx (pendapatan usaha), 61xx (beban usaha), 71xx (pendapatan lain-lain), atau 72xx (beban lain-lain), supaya ikut tampil di Laba Rugi.");
   }
-  if (i.normalSide !== "D") throw badRequest("Akun beban bersaldo normal D.");
+  if (i.group !== t.group) throw badRequest(`Kode ${t.prefix}xx untuk ${t.label}, jadi kelompoknya harus ${t.group}.`);
+  if (i.normalSide !== t.normalSide) throw badRequest(`Akun ${t.label} bersaldo normal ${t.normalSide}.`);
+  return { ...i, cashCategory: "OPERASI", cashFlowLine: t.cashFlowLine, reportLine: i.reportLine || t.reportLine };
 }
 
 export async function createAccount(user: SessionUser, i: AccountInput) {
-  assertSupportedNewAccount(i);
-  const data = validateAccount(i, false) as Prisma.AccountCreateInput;
+  const data = validateAccount(withAccountType(i), false) as Prisma.AccountCreateInput;
   const row = await prisma.account.create({ data });
   await logAudit(prisma, { userId: user.id, tableName: "accounts", recordId: row.id, action: "CREATE", after: row });
   return row.id;
@@ -135,15 +149,17 @@ export async function updateAccount(user: SessionUser, id: number, i: AccountInp
   return id;
 }
 
-/** Akun bawaan (35 akun Excel v2, beban s.d. 6111) tidak bisa dihapus; hanya akun beban 61xx tambahan (6112 dst.). */
-const isCustomAccount = (a: { code: string; group: string; name: string }) =>
-  a.group === "BEBAN" && /^61\d{2}$/.test(a.code) && a.code > "6111" && !(Object.values(ACC) as string[]).includes(a.name);
+/** Akun bawaan (35 akun Excel v2) tidak bisa dihapus; hanya akun tambahan (4103, 6112, 7102, 7202 dst.). */
+const isCustomAccount = (a: { code: string; name: string }) => {
+  const t = newAccountType(a.code);
+  return !!t && a.code > t.builtinMax && !(Object.values(ACC) as string[]).includes(a.name);
+};
 
 /** Hasil hapus opsi dari dropdown: dihapus permanen, atau dinonaktifkan karena sudah dipakai data lain. */
 export type RemoveResult = { id: number; removed: "deleted" | "deactivated"; message: string };
 
 /**
- * Hapus akun beban tambahan. Belum dipakai → dihapus permanen. Sudah dipakai (jurnal, saldo awal, aset) →
+ * Hapus akun tambahan. Belum dipakai → dihapus permanen. Sudah dipakai (jurnal, saldo awal, aset) →
  * dinonaktifkan saja supaya riwayat & laporan tetap utuh; akun tidak muncul lagi di dropdown.
  */
 export async function removeAccount(user: SessionUser, id: number): Promise<RemoveResult> {

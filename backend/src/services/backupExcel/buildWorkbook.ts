@@ -86,6 +86,55 @@ export function equityOpeningFormula(self: number, first: number, last: number):
   return `(${sum("ASET", "D")})-(${sum("ASET", "K")})-(${sum("LIABILITAS")})`;
 }
 
+const PL = "LABA RUGI";
+/** Nama akun sebagai kriteria SUMIF: kutip digandakan, wildcard (~ * ?) di-escape. */
+const sumifName = (name: string) => `"${name.replace(/[~*?]/g, "~$&").replace(/"/g, '""')}"`;
+
+/**
+ * Sheet LABA RUGI template menyebut akun satu per satu, jadi akun tambahan harus ditulis di sana:
+ * 41xx & 61xx = baris sendiri sebelum baris total, 71xx & 72xx = ikut dijumlah di baris lain-lain.
+ */
+async function addProfitLossAccounts(wb: Workbook, accounts: EngineInput["accounts"]) {
+  const custom = (prefix: string, builtinMax: string) =>
+    accounts.filter((a) => a.code.startsWith(prefix) && a.code > builtinMax).map((a) => a.name);
+  const sh = wb.sheet(PL);
+
+  const addTerms = (row: number, base: string, names: string[]) => {
+    expect(!!sh.cell(`C${row}`)?.f?.includes(`"${base}"`), `LABA RUGI baris ${row} (${base})`);
+    if (!names.length) return;
+    for (const c of sh.rows.get(row)!.cells.values()) {
+      c.f = c.f?.replace(/(-?)SUMIF\([^()]*\)/, (term, sign) =>
+        term + names.map((n) => (sign ? "" : "+") + term.replace(`"${base}"`, () => sumifName(n))).join(""));
+    }
+  };
+  const addRows = async (proto: number, base: string, names: string[]) => {
+    expect(!!sh.cell(`C${proto}`)?.f?.includes(`"${base}"`), `LABA RUGI baris ${proto} (${base})`);
+    expect(!!sh.cell(`C${proto + 1}`)?.f?.includes(`N(C${proto})`), `LABA RUGI baris total ${proto + 1}`);
+    if (!names.length) return;
+    await wb.insertRows(PL, proto + 1, names.length);
+    names.forEach((name, i) => {
+      // Hanya rujukan ke baris contoh yang digeser; pembagi % (pendapatan bersih) tetap di barisnya.
+      const row = sh.rowCopy(proto);
+      for (const c of row.cells.values()) {
+        c.f = c.f
+          ?.replace(new RegExp(`\\b([A-Z]+)${proto}\\b`, "g"), (_, col) => `${col}${proto + 1 + i}`)
+          .replace(`"${base}"`, () => sumifName(name));
+      }
+      sh.rows.set(proto + 1 + i, row);
+      sh.set(`B${proto + 1 + i}`, name);
+    });
+    for (const c of sh.rows.get(proto + 1 + names.length)!.cells.values()) {
+      c.f = c.f?.replace(new RegExp(`\\+N\\(([A-Z]+)${proto}\\)`), (term, col) =>
+        term + names.map((_, i) => `+N(${col}${proto + 1 + i})`).join(""));
+    }
+  };
+  // Dari bawah ke atas supaya nomor baris template tetap berlaku.
+  addTerms(40, "Biaya Lainnya", custom("72", "7201"));
+  addTerms(39, "Pendapatan Lainnya", custom("71", "7101"));
+  await addRows(32, "Beban Penyusutan Peralatan", custom("61", "6111"));
+  await addRows(8, "Pendapatan non Cafe", custom("41", "4102"));
+}
+
 function clearRows(sh: Sheet, from: number, to: number) {
   for (const r of [...sh.rows.keys()]) if (r >= from && r <= to) sh.rows.delete(r);
 }
@@ -167,6 +216,7 @@ export async function buildYearWorkbook(template: Buffer | Uint8Array, input: En
   await wb.insertRows(T.jurnal.sheet, T.jurnal.last, jurnalCap - jurnalCap0);
   await wb.insertRows(T.aset.sheet, T.aset.placeholder, asetExtra);
   await wb.insertRows(T.event.sheet, T.event.last, eventExtra);
+  await addProfitLossAccounts(wb, accounts);
 
   // ---------- PENGATURAN ----------
   const P = wb.sheet("PENGATURAN");

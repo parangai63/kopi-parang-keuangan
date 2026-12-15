@@ -9,7 +9,7 @@ import { ErrorBox, Field, Loading, Panel, Pill } from "./ui";
 import MoneyInput from "./MoneyInput";
 import type { Account } from "../types";
 import Select from "./Select";
-import { PARTY_TYPE_OPTIONS } from "../utils/options";
+import { NEW_ACCOUNT_TYPES, PARTY_TYPE_OPTIONS, newAccountFields, suggestAccountType } from "../utils/options";
 
 interface EditState {
   account: Account;
@@ -33,7 +33,7 @@ export default function AccountsPanel() {
   const details = useApi(() => masterApi.openingDetails(), []);
   const parties = useApi(() => masterApi.parties(), []);
   const [edit, setEdit] = useState<EditState | null>(null);
-  const [adding, setAdding] = useState<{ code: string; name: string; description: string } | null>(null);
+  const [adding, setAdding] = useState<{ type: string; name: string; description: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Tahun buku kedua dst.: saldo awal = saldo akhir tahun sebelumnya (dihitung server), tidak bisa diubah.
@@ -81,11 +81,11 @@ export default function AccountsPanel() {
   async function saveNew(e: FormEvent) {
     e.preventDefault();
     if (!adding) return;
+    const type = adding.type || suggestAccountType(adding.name) || "";
     setBusy(true);
     try {
       await masterApi.createAccount({
-        code: adding.code, name: adding.name, description: adding.description || null,
-        group: "BEBAN", normalSide: "D", cashCategory: "OPERASI", cashFlowLine: "OP6",
+        ...newAccountFields(type, (accounts.data ?? []).map((a) => a.code)), name: adding.name, description: adding.description || null,
       });
       toast(`Akun "${adding.name}" ditambahkan.`);
       setAdding(null);
@@ -112,23 +112,31 @@ export default function AccountsPanel() {
       )}
       {canEdit && !adding && !edit && (
         <div className="btns" style={{ marginTop: 0, marginBottom: 12 }}>
-          <button className="btn ghost sm" onClick={() => setAdding({ code: "", name: "", description: "" })}>+ Akun beban baru</button>
+          <button className="btn ghost sm" onClick={() => setAdding({ type: "", name: "", description: "" })}>+ Akun baru</button>
         </div>
       )}
 
       {adding && (
         <form className="f" onSubmit={saveNew} style={{ marginBottom: 16 }}>
           <p className="note">
-            Akun baru saat ini hanya untuk <b>beban usaha</b> (kode 6112, 6113, …) agar otomatis tampil di Laba Rugi dan Arus Kas
-            (baris beban operasional lainnya). Untuk jenis akun lain, diskusikan dulu karena susunan Neraca perlu ikut diubah.
+            Akun baru bisa berupa <b>pendapatan</b> atau <b>beban</b>. Jenis menentukan letaknya di Laba Rugi; kodenya dibuat otomatis.
+            Untuk akun aset atau utang, diskusikan dulu karena susunan Neraca perlu ikut diubah.
           </p>
           <fieldset>
-            <Field label="Kode (61xx)"><input autoComplete="off" value={adding.code} onChange={(e) => setAdding({ ...adding, code: e.target.value })} /></Field>
             <Field label="Nama akun"><input autoComplete="off" value={adding.name} onChange={(e) => setAdding({ ...adding, name: e.target.value })} /></Field>
+            <Field label="Jenis akun">
+              <Select
+                value={adding.type || suggestAccountType(adding.name) || ""}
+                options={NEW_ACCOUNT_TYPES.map((t) => ({ value: t.value as string, label: t.label, hint: `${t.value}xx` }))}
+                onChange={(v) => setAdding({ ...adding, type: v })}
+                placeholder="Pilih jenis…"
+                ariaLabel="Jenis akun"
+              />
+            </Field>
             <Field label="Keterangan"><input autoComplete="off" value={adding.description} onChange={(e) => setAdding({ ...adding, description: e.target.value })} /></Field>
           </fieldset>
           <div className="btns">
-            <button className="btn" type="submit" disabled={busy || !adding.code.trim() || !adding.name.trim()}>Simpan</button>
+            <button className="btn" type="submit" disabled={busy || !adding.name.trim() || !(adding.type || suggestAccountType(adding.name))}>Simpan</button>
             <button type="button" className="btn ghost" onClick={() => setAdding(null)}>Batal</button>
           </div>
         </form>

@@ -18,6 +18,8 @@ export interface SelectCreate<V> {
   noun: string;
   /** bila ada, tombol tambah dipecah per jenis (mis. jenis pihak) */
   types?: { value: string; label: string }[];
+  /** tebakan jenis dari nama yang diketik; tombolnya disorot dan Enter memakainya */
+  suggestType?: (name: string) => string | undefined;
   /** simpan ke server, kembalikan value opsi baru; daftar opsi dimuat ulang oleh pemanggil */
   onCreate: (name: string, type?: string) => Promise<V>;
   /** hapus opsi di server; kembalikan pesan hasil (mis. "dinonaktifkan karena sudah dipakai"); daftar dimuat ulang oleh pemanggil */
@@ -90,6 +92,7 @@ export default function Select<V extends string | number>({
   const q = norm(query);
   const shown = q ? all.filter((o) => o.value !== "" && norm(`${o.hint ?? ""} ${o.label}`).includes(q)) : all;
   const exact = q && all.some((o) => norm(o.label) === q);
+  const suggested = create?.types ? create.suggestType?.(query) : undefined;
   const selected = all.find((o) => o.value === value && o.value !== "");
 
   function place() {
@@ -234,7 +237,7 @@ export default function Select<V extends string | number>({
     else if (e.key === "Enter") {
       e.preventDefault();
       if (shown[active]) pick(shown[active]);
-      else if (create && !create.types && query.trim() && !exact) add();
+      else if (create && (!create.types || suggested) && query.trim() && !exact) add(suggested);
     }
   }
 
@@ -351,7 +354,7 @@ export default function Select<V extends string | number>({
                   <span className="sel-create-hint">Tambah “{query.trim()}” sebagai:</span>
                   <div className="sel-create-types">
                     {create.types.map((t) => (
-                      <button key={t.value} type="button" disabled={busy} onMouseDown={(e) => e.preventDefault()} onClick={() => add(t.value)}>{t.label}</button>
+                      <button key={t.value} type="button" className={t.value === suggested ? "suggested" : undefined} disabled={busy} onMouseDown={(e) => e.preventDefault()} onClick={() => add(t.value)}>{t.label}</button>
                     ))}
                   </div>
                 </>

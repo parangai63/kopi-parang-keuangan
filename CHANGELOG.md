@@ -1,5 +1,16 @@
 # Perubahan
 
+## 15 Desember 2026: akun pendapatan bisa ditambah
+
+- Sebelumnya akun baru dari dropdown jurnal selalu menjadi beban usaha 61xx, apa pun namanya ("Pendapatan
+  Marchandise" tersimpan sebagai beban 6112). Kini owner memilih jenisnya: pendapatan usaha (41xx), beban usaha (61xx),
+  pendapatan lain-lain (71xx), atau beban lain-lain (72xx). Jenis disorot otomatis dari nama ("Pendapatan…", "Biaya…").
+  Form di Akun & Pengaturan sama, dan kodenya kini dibuat otomatis.
+- Laba Rugi: tiap akun 41xx tambahan tampil sebagai baris sendiri dan ikut pendapatan kotor; 71xx dan 72xx tambahan
+  ikut baris lain-lain. PBJT tidak terpengaruh (dasarnya omzet harian).
+- Cadangan Excel: sheet LABA RUGI kini memuat akun tambahan. Sebelumnya akun 6112 dst. tidak terhitung di sheet itu.
+- `check:patokan` dan `check:backup` punya skenario akun tambahan.
+
 ## 2 Desember 2026: cadangan Excel format laporan v2 di Reset data
 
 - Reset data → langkah 2 punya dua pilihan: **Unduh cadangan Excel (.xlsx)** dan **Unduh cadangan JSON**. Tombol

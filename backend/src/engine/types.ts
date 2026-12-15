@@ -194,6 +194,8 @@ export interface AssetSchedule {
 export interface ProfitLoss {
   cafeRevenue: number;
   nonCafeRevenue: number;
+  /** pendapatan usaha tambahan (41xx) per nama akun; sudah termasuk di grossRevenue */
+  extraRevenue: Record<string, number>;
   grossRevenue: number;
   restaurantTax: number;
   netRevenue: number;

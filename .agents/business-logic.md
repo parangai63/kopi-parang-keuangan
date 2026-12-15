@@ -73,8 +73,11 @@ ekuitas neraca, daftar aset tetap = akun Peralatan & Akumulasi) harus selalu hij
 (hari omzet perlu cek, aset pra-tahun buku belum diinventarisasi, estimasi PBJT kurang bayar) adalah peringatan
 seperti di sheet DASHBOARD Excel v2, bukan kesalahan hitung.
 
-Akun baru dari UI dibatasi beban usaha kode 61xx: Laba Rugi & Neraca menyusun pos dari akun bernama tertentu
-(`ACC` di engine.ts), jadi akun kelompok lain akan hilang dari laporan dan membuat neraca tidak seimbang.
+Akun baru dari UI dibatasi 4 jenis, ditentukan awalan kodenya: 41xx pendapatan usaha (baris sendiri, ikut pendapatan
+kotor), 61xx beban usaha (baris sendiri), 71xx pendapatan lain-lain, 72xx beban lain-lain. Jenis lain (aset, utang,
+HPP) ditolak server: Neraca dan HPP menyusun pos dari akun bernama tertentu (`ACC` di engine.ts), jadi akun itu akan
+hilang dari laporan. Penjualan merchandise = 41xx dan tidak ikut dasar PBJT (dasar PBJT = omzet harian saja).
+Daftar jenis ada di `masterDataService.ts` dan `frontend/src/utils/options.ts`; keduanya harus sama.
 
 ## 4. Constraint data & proteksi sistem
 

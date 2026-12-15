@@ -1,13 +1,13 @@
 import { masterApi } from "../api";
-import { nextExpenseCode } from "../utils/options";
+import { NEW_ACCOUNT_TYPES, newAccountFields, suggestAccountType } from "../utils/options";
 import Select from "./Select";
 import type { Account } from "../types";
 
 /**
  * Dropdown akun dikelompokkan per kelompok (ASET, LIABILITAS, …), bisa dicari per kode atau nama.
- * Nilai = id, atau nama jika `byName`. Dengan `onCreated` (khusus owner), akun beban 61xx baru bisa
- * ditambah langsung dari dropdown; kodenya dibuat otomatis. Akun beban tambahan (6112 dst.) juga bisa dihapus
- * dari dropdown (yang sudah dipakai hanya dinonaktifkan); akun bawaan tidak.
+ * Nilai = id, atau nama jika `byName`. Dengan `onCreated` (khusus owner), akun pendapatan atau beban baru bisa
+ * ditambah langsung dari dropdown dengan memilih jenisnya; kodenya dibuat otomatis. Akun tambahan (4103, 6112 dst.)
+ * juga bisa dihapus dari dropdown (yang sudah dipakai hanya dinonaktifkan); akun bawaan tidak.
  */
 export default function AccountSelect({
   accounts, value, onChange, blank, byName, id, onCreated, ariaLabel,
@@ -40,11 +40,12 @@ export default function AccountSelect({
       create={
         onCreated
           ? {
-              noun: "akun beban",
-              onCreate: async (name) => {
-                const code = nextExpenseCode(accounts.map((a) => a.code));
+              noun: "akun pendapatan/beban",
+              types: NEW_ACCOUNT_TYPES.map(({ value: v, label }) => ({ value: v, label })),
+              suggestType: suggestAccountType,
+              onCreate: async (name, type) => {
                 const r = await masterApi.createAccount({
-                  code, name, description: null, group: "BEBAN", normalSide: "D", cashCategory: "OPERASI", cashFlowLine: "OP6",
+                  ...newAccountFields(type ?? "", accounts.map((a) => a.code)), name, description: null,
                 });
                 onCreated();
                 return byName ? name : r.id;

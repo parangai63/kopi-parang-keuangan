@@ -211,13 +211,13 @@ Jika semua hari sudah direalisasi, jurnal 2–6 persis menghabiskan jurnal 1, se
 
 Akun pendapatan dibaca sebagai −mutasi, akun beban sebagai +mutasi.
 
-- Pendapatan kotor = Pendapatan Cafe + Pendapatan non Cafe
+- Pendapatan kotor = Pendapatan Cafe + Pendapatan non Cafe + akun pendapatan usaha tambahan 41xx (mis. merchandise), masing-masing tampil sebagai baris sendiri
 - Pendapatan bersih = pendapatan kotor − Pajak Restoran
 - Beban pokok penjualan = Biaya Bahan Baku + Biaya Penyajian
 - Laba kotor = pendapatan bersih − beban pokok penjualan
-- Beban usaha = jumlah 11 akun 6101–6111 (gaji, sewa, tagihan bulanan, marketing, perlengkapan, operasional harian, pemeliharaan, compliment, R&D, CSR, penyusutan)
+- Beban usaha = jumlah 11 akun 6101–6111 (gaji, sewa, tagihan bulanan, marketing, perlengkapan, operasional harian, pemeliharaan, compliment, R&D, CSR, penyusutan) + akun beban usaha tambahan 6112 dst.
 - Laba usaha = laba kotor − beban usaha; EBITDA = laba usaha + penyusutan
-- Lain-lain bersih = Pendapatan Lainnya − Biaya Lainnya
+- Lain-lain bersih = (Pendapatan Lainnya + akun tambahan 71xx) − (Biaya Lainnya + akun tambahan 72xx)
 - Laba bersih = laba usaha + lain-lain bersih
 - Rasio terhadap pendapatan bersih: margin kotor, margin bersih, food cost (HPP), payroll (gaji), occupancy (sewa), prime cost (HPP + gaji), marketing. Rasio yang melewati batas di Pengaturan diberi warna peringatan.
 
@@ -459,6 +459,8 @@ Daftar akun awal yang diimpor dari sheet AKUN (35 akun). Saldo awal Ekuitas Kopi
 | 6111 | Beban Penyusutan Peralatan | BEBAN | D | NONKAS | — | 0 |
 | 7101 | Pendapatan Lainnya | PENDAPATAN | K | OPERASI | OP2 | 0 |
 | 7201 | Biaya Lainnya | BEBAN | D | OPERASI | OP2 | 0 |
+
+Owner bisa menambah akun pendapatan usaha (41xx), beban usaha (61xx), pendapatan lain-lain (71xx), dan beban lain-lain (72xx). Jenis dipilih saat menambah, kode dibuat otomatis, dan saldo normal serta baris arus kas mengikuti jenisnya (OP1 untuk 41xx, OP6 untuk 61xx, OP2 untuk 71xx/72xx).
 
 Nilai Pengaturan saat ini (tahun buku 2026):
 

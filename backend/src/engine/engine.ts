@@ -64,6 +64,10 @@ export const ACC = {
   BIAYA_LAIN: "Biaya Lainnya",
 } as const;
 
+/** Akun pendapatan usaha tambahan (41xx selain Pendapatan Cafe & non Cafe), mis. penjualan merchandise. */
+export const extraRevenueOf = <T extends { code: string; name: string; group: string }>(accounts: T[]): T[] =>
+  accounts.filter((a) => a.group === "PENDAPATAN" && a.code.startsWith("41") && a.name !== ACC.PENDAPATAN_CAFE && a.name !== ACC.PENDAPATAN_NON_CAFE);
+
 export const CASH_FLOW_LINES = ["OP1", "OP2", "OP3", "OP4", "OP5", "OP6", "OP7", "IN1", "FN1", "FN2", "FN3"] as const;
 const OPERATING_LINES = ["OP1", "OP2", "OP3", "OP4", "OP5", "OP6", "OP7"];
 
@@ -351,9 +355,13 @@ export function compute(input: EngineInput): EngineResult {
   const closingBalance = Object.fromEntries(acc.map((a) => [a.name, end(a.name)]));
 
   // ---------- laba rugi (Logika 4) ----------
+  // Akun tambahan (41xx, 61xx, 71xx, 72xx) ikut lewat kodenya; akun bawaan 41xx punya baris sendiri.
   const opexAccounts = acc.filter((a) => a.code.startsWith("61"));
+  const extraRevenueAccounts = extraRevenueOf(acc);
+  const otherIncomeAccounts = acc.filter((a) => a.group === "PENDAPATAN" && a.code.startsWith("71"));
+  const otherExpenseAccounts = acc.filter((a) => a.group === "BEBAN" && a.code.startsWith("72"));
   const emptyPL = (): ProfitLoss => ({
-    cafeRevenue: 0, nonCafeRevenue: 0, grossRevenue: 0, restaurantTax: 0, netRevenue: 0, rawMaterial: 0,
+    cafeRevenue: 0, nonCafeRevenue: 0, extraRevenue: {}, grossRevenue: 0, restaurantTax: 0, netRevenue: 0, rawMaterial: 0,
     serving: 0, cogs: 0, grossProfit: 0, opex: {}, totalOpex: 0, operatingProfit: 0, ebitda: 0,
     otherIncome: 0, otherExpense: 0, otherNet: 0, netProfit: 0,
   });
@@ -362,7 +370,9 @@ export function compute(input: EngineInput): EngineResult {
     const g = (n: string) => mutations[n][m];
     const cafeRevenue = -g(ACC.PENDAPATAN_CAFE);
     const nonCafeRevenue = -g(ACC.PENDAPATAN_NON_CAFE);
-    const grossRevenue = cafeRevenue + nonCafeRevenue;
+    const extraRevenue: Record<string, number> = {};
+    for (const a of extraRevenueAccounts) extraRevenue[a.name] = -g(a.name);
+    const grossRevenue = cafeRevenue + nonCafeRevenue + Object.values(extraRevenue).reduce((s, v) => s + v, 0);
     const restaurantTax = g(ACC.PAJAK_RESTORAN);
     const netRevenue = grossRevenue - restaurantTax;
     const rawMaterial = g(ACC.BAHAN_BAKU);
@@ -374,12 +384,12 @@ export function compute(input: EngineInput): EngineResult {
     const totalOpex = Object.values(opex).reduce((s, v) => s + v, 0);
     const operatingProfit = grossProfit - totalOpex;
     const ebitda = operatingProfit + (opex[ACC.PENYUSUTAN] ?? 0);
-    const otherIncome = -g(ACC.PENDAPATAN_LAIN);
-    const otherExpense = g(ACC.BIAYA_LAIN);
+    const otherIncome = otherIncomeAccounts.reduce((s, a) => s - g(a.name), 0);
+    const otherExpense = otherExpenseAccounts.reduce((s, a) => s + g(a.name), 0);
     const otherNet = otherIncome - otherExpense;
     const netProfit = operatingProfit + otherNet;
     profitLoss.push({
-      cafeRevenue, nonCafeRevenue, grossRevenue, restaurantTax, netRevenue, rawMaterial, serving, cogs,
+      cafeRevenue, nonCafeRevenue, extraRevenue, grossRevenue, restaurantTax, netRevenue, rawMaterial, serving, cogs,
       grossProfit, opex, totalOpex, operatingProfit, ebitda, otherIncome, otherExpense, otherNet, netProfit,
     });
   }
@@ -387,11 +397,14 @@ export function compute(input: EngineInput): EngineResult {
   const profitLossTotal = emptyPL();
   for (const p of closedPL) {
     for (const k of Object.keys(p) as (keyof ProfitLoss)[]) {
-      if (k === "opex") continue;
+      if (k === "opex" || k === "extraRevenue") continue;
       (profitLossTotal[k] as number) += p[k] as number;
     }
   }
   for (const a of opexAccounts) profitLossTotal.opex[a.name] = closedPL.reduce((s, p) => s + p.opex[a.name], 0);
+  for (const a of extraRevenueAccounts) {
+    profitLossTotal.extraRevenue[a.name] = closedPL.reduce((s, p) => s + p.extraRevenue[a.name], 0);
+  }
 
   // ---------- neraca (Logika 5) ----------
   const balanceSheet = (open: boolean): BalanceSheet => {

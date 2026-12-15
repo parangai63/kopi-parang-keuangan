@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { generalLedger } from "../engine/engine";
+import { extraRevenueOf, generalLedger } from "../engine/engine";
 import { computeLedger } from "../services/ledgerService";
 import { latestEventNotes } from "../services/masterDataService";
 import * as notes from "../services/notesService";
@@ -70,6 +70,7 @@ export async function getProfitLoss(_req: Request, res: Response) {
     year: R.year,
     closedMonth: R.closedMonth,
     opexAccounts: R.accounts.filter((a) => a.code.startsWith("61")).map((a) => ({ code: a.code, name: a.name })),
+    extraRevenueAccounts: extraRevenueOf(R.accounts).map((a) => ({ code: a.code, name: a.name })),
     months: range(R.closedMonth).map((m) => ({ month: m, ...R.profitLoss[m] })),
     total: R.profitLossTotal,
     limits: limitsOf(serializeSettings(settings)),
