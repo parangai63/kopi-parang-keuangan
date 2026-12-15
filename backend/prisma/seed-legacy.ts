@@ -8,12 +8,12 @@
 // Sebelum menulis ke database, hasil impor dihitung mesin dan dicocokkan dengan sheet MUTASI
 // (saldo tiap akun per bulan). Jika ada selisih, seed dibatalkan.
 // Hanya jurnal UMUM yang diimpor. Jurnal OTOMATIS/PENYESUAIAN dibuat ulang oleh mesin.
-// PIN owner/admin/kasir dibuat ACAK dan ditampilkan sekali di akhir — catat, lalu ganti di menu Pengguna.
+// Password sementara owner/admin/kasir dibuat ACAK dan ditampilkan sekali di akhir — catat; wajib diganti saat pertama masuk.
 import "dotenv/config";
-import { randomInt } from "crypto";
 import { PrismaClient, PartyType } from "@prisma/client";
 import { compareWithMutasi, LEGACY_BON_PARTY, readExcelV2 } from "./excelData";
 import { createUsers, wipe } from "./seedShared";
+import { temporaryPassword } from "../src/utils/password";
 
 const prisma = new PrismaClient();
 const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -135,16 +135,15 @@ async function main() {
     data: Array.from({ length: S.closedMonth }, (_, i) => ({ year: S.year, month: i + 1, closedAt: new Date() })),
   });
 
-  // ---------- pengguna awal (PIN acak) ----------
-  const pin = () => String(randomInt(100000, 1000000));
+  // ---------- pengguna awal (password sementara acak) ----------
   const users = [
-    { name: "Owner", role: "OWNER" as const, pin: pin() },
-    { name: "Admin Keuangan", role: "ADMIN" as const, pin: pin() },
-    { name: "Kasir", role: "KASIR" as const, pin: pin() },
+    { name: "Owner", role: "OWNER" as const, username: "owner", password: temporaryPassword() },
+    { name: "Admin Keuangan", role: "ADMIN" as const, username: "admin", password: temporaryPassword() },
+    { name: "Kasir", role: "KASIR" as const, username: "kasir", password: temporaryPassword() },
   ];
   await createUsers(prisma, users);
-  console.log("\nAkun awal — PIN hanya ditampilkan sekali:");
-  for (const u of users) console.log(`  ${u.name.padEnd(16)} (${u.role.padEnd(5)}) PIN ${u.pin}`);
+  console.log("\nAkun awal — password sementara hanya ditampilkan sekali:");
+  for (const u of users) console.log(`  ${u.name.padEnd(16)} (${u.role.padEnd(5)}) username ${u.username} password ${u.password}`);
 
   console.log(
     `Seed selesai: ${input.accounts.length} akun, ${input.journal.length} jurnal, ${filled.length} hari omzet, ` +

@@ -8,9 +8,10 @@ export type PartyType = "KARYAWAN" | "SUPPLIER" | "PEMBERI_PINJAMAN" | "OWNER" |
 export interface Me {
   id: number;
   name: string;
-  email: string | null;
+  username: string | null;
   role: Role;
-  totpEnabled: boolean;
+  /** masih memakai password sementara: wajib diganti sebelum membuka aplikasi */
+  mustChangePassword: boolean;
   /** tahun buku aktif & bulan terakhir yang ditutup (0 = belum ada), untuk chip di header */
   fiscalYear: number;
   closedMonth: number;
@@ -464,11 +465,14 @@ export interface ClosingYears {
 export interface UserRow {
   id: number;
   name: string;
-  email: string | null;
+  /** kosong = akun lama (PIN) yang belum disiapkan */
+  username: string | null;
   role: Role;
   isActive: boolean;
-  totpEnabled: boolean;
-  hasPin: boolean;
+  hasPassword: boolean;
+  mustChangePassword: boolean;
+  locked: boolean;
+  lastLoginAt: string | null;
 }
 
 export interface AuditRow {

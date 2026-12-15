@@ -18,9 +18,9 @@ Sumber kebenaran: `docs/SPESIFIKASI.md`. Kalau kode dan spesifikasi berbeda, iku
 | --- | --- | --- |
 | Mencatat | Barang: stok, pembelian, repack, prep, resep, HPP per menu, absensi | Uang: omzet harian, setoran, jurnal, aset tetap, pajak, laporan |
 | Majoo | Import Excel "Laporan Penjualan Produk" | Tidak ada koneksi. Angka tutup kasir diketik kasir |
-| Login | PIN staf | PIN 6 digit sendiri (unik, tanpa pilih nama) untuk semua peran (sementara; rencana spesifikasi: email + 2FA untuk owner/admin) |
+| Login | Username + password (akun sendiri; peran OWNER/ADMIN/OPS) | Username + password (akun sendiri; peran OWNER/ADMIN/KASIR) |
 
-- **Jangan** menambah koneksi ke Majoo atau Parang-ops (API, import file, tabel/database bersama, SSO, sinkron PIN).
+- **Jangan** menambah koneksi ke Majoo atau Parang-ops (API, import file, tabel/database bersama, SSO, sinkron akun).
 - **Jangan** menambah modul stok/resep/absensi di sini. Laba/kas/utang hanya dihitung di sini.
 - Satu-satunya jembatan: 3 angka bulanan Parang-ops yang diketik manual di Tutup Buku (`ops_monthly_figures`).
 
@@ -42,6 +42,7 @@ frontend/src/components/reports/ ReportTable + buildRows (tampilan & ekspor dari
 ```
 cd backend && npm run dev            # API :4100 (butuh .env, lihat .env.example)
 cd frontend && npm run dev           # UI :5174
+cd backend && npm run akun -- daftar # akun: daftar | siapkan | reset <username> | buat-owner <username> "Nama"
 cd backend && npm run check:patokan  # harus "Semua angka cocok"
 cd backend && npm run check:backup   # cadangan Excel format v2: harus "Semua pemeriksaan cocok"
 cd backend && npx tsc --noEmit       # typecheck backend
@@ -69,6 +70,7 @@ Total aset 101.739.014 · Liabilitas 74.619.781 · Ekuitas 27.119.233 · Omzet b
 
 ## Belum dikerjakan (lihat fase di spesifikasi)
 
-- Login email + kata sandi + 2FA untuk owner/admin (kodenya ada di `authService.loginWithPassword`, belum dipakai UI; sementara semua peran login PIN).
+- 2FA (TOTP) untuk owner/admin: server dan layar login sudah mendukung, tapi belum ada layar untuk mengaktifkannya.
+- Hapus kolom `users.pin_hash` (sisa login PIN) setelah semua server memakai versi username + password.
 - Akumulasi penyusutan awal tahun untuk aset sebelum 2026 (perlu kolom baru di `fixed_assets` + saldo awal
   Peralatan/Akumulasi; menunggu inventarisasi owner).

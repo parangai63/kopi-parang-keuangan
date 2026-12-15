@@ -1,7 +1,7 @@
 // Semua route API + hak akses per peran (tabel "Pengguna & hak akses" di spesifikasi).
 // Hak akses dicek DI SERVER untuk setiap permintaan.
 import { Router } from "express";
-import { requireAuth, requireRole } from "../middleware/auth";
+import { requireAuth, requireOwnPassword, requireRole } from "../middleware/auth";
 import { asyncHandler as h } from "../utils/httpError";
 import * as admin from "../controllers/adminController";
 import * as ops from "../controllers/operationsController";
@@ -14,18 +14,18 @@ const KASIR = "KASIR" as const;
 const staff = requireRole(OWNER, ADMIN);
 const ownerOnly = requireRole(OWNER);
 
-// ---------- auth (publik kecuali /me & 2FA) ----------
+// ---------- auth (publik hanya /login & /logout) ----------
 export const authRoutes = Router();
 authRoutes.post("/login", h(admin.postLogin));
-authRoutes.post("/pin", h(admin.postPinLogin));
 authRoutes.post("/logout", h(admin.postLogout));
 authRoutes.get("/me", requireAuth, h(admin.getMe));
+authRoutes.post("/change-password", requireAuth, h(admin.postChangePassword));
 authRoutes.post("/totp/setup", requireAuth, staff, h(admin.postTotpSetup));
 authRoutes.post("/totp/confirm", requireAuth, staff, h(admin.postTotpConfirm));
 
 // ---------- semua route di bawah wajib login ----------
 export const apiRoutes = Router();
-apiRoutes.use(requireAuth);
+apiRoutes.use(requireAuth, requireOwnPassword);
 
 // Omzet harian: kasir boleh (aturan per field ada di dailySalesService).
 apiRoutes.get("/daily-sales/kasir", requireRole(KASIR, ADMIN, OWNER), h(ops.getKasirOverview));
@@ -102,6 +102,7 @@ apiRoutes.put("/reports/notes", ownerOnly, h(report.putNotes));
 apiRoutes.get("/users", ownerOnly, h(admin.getUsers));
 apiRoutes.post("/users", ownerOnly, h(admin.postUser));
 apiRoutes.put("/users/:id", ownerOnly, h(admin.putUser));
+apiRoutes.post("/users/:id/reset-password", ownerOnly, h(admin.postResetPassword));
 apiRoutes.get("/audit-logs", ownerOnly, h(admin.getAuditLogs));
 apiRoutes.get("/reset/preview", ownerOnly, h(admin.getResetPreview));
 apiRoutes.get("/reset/backup", ownerOnly, h(admin.getResetBackup));

@@ -14,7 +14,7 @@ Parang-ops mencatat **barang** (stok, pembelian, repack, prep, resep, HPP per me
 mencatat **uang**. Keduanya **tidak boleh saling terhubung**.
 
 * **DILARANG**: API call ke Parang-ops atau Majoo, import file Majoo, tabel/database bersama, SSO,
-  sinkronisasi PIN, atau ID bersama.
+  sinkronisasi akun, atau ID bersama.
 * **DILARANG** menambah modul stok, resep, HPP per menu, atau absensi di sini. Sebaliknya, laba, kas, dan
   utang **hanya** dihitung di sini.
 * Satu-satunya jembatan: **3 angka bulanan yang diketik manual** di wizard Tutup Buku
@@ -92,7 +92,7 @@ Daftar jenis ada di `masterDataService.ts` dan `frontend/src/utils/options.ts`; 
   dibuka kembali selama tahun Y punya bulan ditutup. Tahun baru dibuat owner lewat `POST /closing/new-year`.
 * **Soft delete saja** (`voided_at`) untuk jurnal & aset. Tidak ada hard delete data transaksi.
   Satu-satunya pengecualian: **Reset data** (Pengaturan, khusus owner; `resetService.ts`) yang mengosongkan semua
-  data transaksi, dengan pratinjau, cadangan JSON, konfirmasi RESET + PIN, dan audit log tetap utuh.
+  data transaksi, dengan pratinjau, cadangan JSON, konfirmasi RESET + password owner, dan audit log tetap utuh.
   Bisa dimatikan dengan `KPK_ALLOW_RESET=0`.
 * Akun yang sudah dipakai tidak boleh dihapus, diganti kelompok, saldo normal, atau namanya — hanya
   dinonaktifkan (mesin merujuk akun inti berdasarkan nama, lihat `ACC` di `engine.ts`).
@@ -117,5 +117,8 @@ Daftar jenis ada di `masterDataService.ts` dan `frontend/src/utils/options.ts`; 
 | Laporan & dashboard | lihat, ekspor | lihat, ekspor | — |
 | Pengguna & audit log | kelola | — | — |
 
-Login **sementara**: semua peran (owner, admin, kasir) pilih nama + PIN 6 digit (dikunci 15 menit
-setelah 5 kali salah). Sesi berakhir setelah 12 jam tidak aktif (kasir 8 jam).
+Login: semua peran memakai **username + password**. Akun dibuat owner dengan password sementara yang wajib
+diganti saat pertama masuk (server menolak data sampai diganti). Akun dikunci 15 menit setelah 5 kali salah; satu
+alamat internet dibatasi 20 kali salah per 15 menit. Ganti/reset password dan penonaktifan langsung mengakhiri sesi
+lama (`users.token_version`). Sesi berakhir setelah 12 jam tidak aktif (kasir 8 jam). Owner yang lupa password
+dipulihkan developer lewat `npm run akun -- reset <username>`.

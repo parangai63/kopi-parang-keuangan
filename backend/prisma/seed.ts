@@ -24,11 +24,11 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (m: number, day: number) => `${YEAR}-${pad(m)}-${pad(day)}`;
 const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 
-// PIN dummy — hanya untuk mencoba aplikasi. Ganti di menu Pengguna sebelum dipakai sungguhan.
+// Password dummy — hanya untuk mencoba aplikasi; wajib diganti saat pertama masuk.
 const DEMO_USERS = [
-  { name: "Owner", role: "OWNER" as const, pin: "111111" },
-  { name: "Admin Keuangan", role: "ADMIN" as const, pin: "222222" },
-  { name: "Kasir", role: "KASIR" as const, pin: "333333" },
+  { name: "Owner", role: "OWNER" as const, username: "owner", password: "coba-owner" },
+  { name: "Admin Keuangan", role: "ADMIN" as const, username: "admin", password: "coba-admin" },
+  { name: "Kasir", role: "KASIR" as const, username: "kasir", password: "coba-kasir" },
 ];
 
 const STAFF = ["Andi Pratama", "Siti Rahma", "Budi Santoso"];
@@ -313,8 +313,8 @@ async function main() {
       `${STAFF.length + 3} pihak, ${EVENTS.length} event. Data s.d. ${end}, tutup buku s.d. bulan ${closedMonth}.`,
   );
   console.log(`Uji mesin: 4 cek kesehatan hijau · pendapatan bersih Rp${Math.round(T.netRevenue).toLocaleString("id-ID")} · laba bersih Rp${Math.round(T.netProfit).toLocaleString("id-ID")}`);
-  console.log("\nAkun dummy (login pakai PIN):");
-  for (const u of DEMO_USERS) console.log(`  ${u.name.padEnd(16)} ${u.role.padEnd(6)} PIN ${u.pin}`);
+  console.log("\nAkun dummy (password wajib diganti saat pertama masuk):");
+  for (const u of DEMO_USERS) console.log(`  ${u.name.padEnd(16)} ${u.role.padEnd(6)} username ${u.username.padEnd(6)} password ${u.password}`);
 }
 
 main()

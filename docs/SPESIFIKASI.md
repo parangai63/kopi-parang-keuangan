@@ -67,7 +67,7 @@ Majoo dibaca dua kali dari laporan berbeda, dan Parang-ops hanya menyerahkan tig
 - **Ejaan nama sama persis.** Nama karyawan dan supplier di tabel Pihak memakai ejaan yang sama dengan master Staff dan Suppliers di Parang-ops. Tidak ada ID bersama; yang disamakan hanya nama.
 - **Majoo dibaca dari dua laporan berbeda.** Parang-ops dari laporan penjualan produk, Keuangan dari laporan tutup kasir. Selisih kecil wajar (diskon, void, pembulatan); di atas toleransi harus dicek.
 - **Terpisah secara teknis.** Repository, database (misalnya `kopiparang_keuangan`), subdomain, nama cookie sesi, variabel environment, dan jadwal backup masing-masing sendiri. Jika memakai server PostgreSQL yang sama, buat database dan user database terpisah; user Keuangan tidak boleh punya akses ke database Parang-ops, dan sebaliknya.
-- **PIN terpisah.** PIN kasir di aplikasi ini dikelola sendiri dan tidak disinkronkan dengan PIN staf Parang-ops.
+- **Akun terpisah.** Username dan password di aplikasi ini dikelola sendiri dan tidak disinkronkan dengan akun Parang-ops.
 - **Satu sumber per angka.** Nilai stok hanya dihitung di Parang-ops; laba, kas, dan utang hanya dihitung di Keuangan. Jangan menambah laporan keuangan di Parang-ops atau modul stok di Keuangan.
 
 ## Pengguna & hak akses
@@ -89,7 +89,7 @@ Ada tiga peran. Satu orang boleh memegang lebih dari satu peran, dan owner bisa 
 
 Aturan tambahan:
 
-- Owner dan admin masuk dengan email, kata sandi, dan verifikasi 2 langkah. Kasir masuk dengan PIN 6 digit di HP atau tablet kasir. PIN ini dikelola di aplikasi ini dan tidak disinkronkan dengan PIN Parang-ops.
+- Semua peran masuk dengan username dan password. Owner membuat akun dengan password sementara, yang wajib diganti pemilik akun saat pertama masuk. Akun dikelola di aplikasi ini dan tidak disinkronkan dengan Parang-ops.
 - Data di bulan yang sudah ditutup terkunci. Hanya owner yang bisa membuka kembali, dan tindakan itu tercatat di riwayat.
 - Kasir tidak bisa mengubah omzet hari sebelumnya setelah admin memverifikasi realisasinya.
 - Hapus data selalu berupa *soft delete* (ditandai batal, tidak dihapus permanen), supaya jejak audit tetap utuh.
@@ -150,7 +150,7 @@ Semua nominal disimpan sebagai bilangan bulat Rupiah (`BIGINT`), bukan desimal a
 | `event_notes` | event\_id, note | Keterangan manual di halaman Analisis Event. |
 | `report_notes` | fiscal\_year, sort\_order, title, body | Teks CALK per tahun buku; `{placeholder}` di body diisi angka laporan. Kosong = template bawaan (teks sheet CALK Excel v2). |
 | `period_closings` | year, month, closed\_by, closed\_at, reopened\_by, reopened\_at | Riwayat tutup buku. |
-| `users` | name, email, role (owner, admin, kasir), password\_hash, totp\_secret, pin\_hash, is\_active | Owner/admin: email + kata sandi + 2FA. Kasir: PIN. Tidak berbagi tabel pengguna dengan Parang-ops. |
+| `users` | name, username, role (owner, admin, kasir), password\_hash, must\_change\_password, token\_version, last\_login\_at, totp\_secret, is\_active | Semua peran: username + password. 2FA opsional (menyusul). Tidak berbagi tabel pengguna dengan Parang-ops. |
 | `audit_logs` | user\_id, table\_name, record\_id, action, before (JSON), after (JSON), at | Semua perubahan pada tabel di atas. |
 
 Validasi yang wajib ada (menggantikan kolom "Cek" di Excel):
@@ -297,8 +297,8 @@ Akun pendapatan dibaca sebagai −mutasi, akun beban sebagai +mutasi.
 
 - Di Pengaturan, owner bisa mengosongkan SEMUA data transaksi (mis. data dummy/uji coba sebelum memakai data asli). Ini satu-satunya pengecualian dari aturan soft delete.
 - Dihapus: omzet harian & bon, semua jurnal (termasuk arsip jurnal sistem), aset tetap, SSPD, angka Parang-ops, riwayat tutup buku, rincian saldo awal per pihak, pihak, event & catatannya, tahun buku selain yang pertama. Saldo awal semua akun menjadi 0 dan bulan tutup buku menjadi 0.
-- Tetap: daftar akun, pengguna & PIN, pengaturan tahun buku pertama, teks CALK tahun pertama, dan audit log.
-- Pengaman: pratinjau jumlah data, wajib unduh cadangan (Excel atau JSON, minimal salah satu), ketik `RESET` + PIN owner, satu transaksi database, reset dicatat di audit log. Bisa dimatikan di server dengan `KPK_ALLOW_RESET=0`.
+- Tetap: daftar akun, pengguna & password, pengaturan tahun buku pertama, teks CALK tahun pertama, dan audit log.
+- Pengaman: pratinjau jumlah data, wajib unduh cadangan (Excel atau JSON, minimal salah satu), ketik `RESET` + password owner, satu transaksi database, reset dicatat di audit log. Bisa dimatikan di server dengan `KPK_ALLOW_RESET=0`.
 - Cadangan Excel: semua data dalam format file Excel v2 (sheet, gaya, rumus, dan grafik sama; template `backend/templates/laporan-keuangan-v2.xlsx`), satu file per tahun buku, lebih dari satu tahun dibungkus `.zip`. Yang ditulis hanya kolom input (Pengaturan, Akun + rincian saldo awal, Omzet Harian, Jurnal UMUM, Aset Tetap, Pajak, keterangan Analisis Event); jurnal OTOMATIS/PENYESUAIAN tetap rumus v2, kecuali penyesuaian persediaan dari angka Parang-ops yang ditulis sebagai angka. Semua sheet laporan dihitung ulang oleh Excel saat file dibuka. Data yang tidak punya tempat di v2 (bon per karyawan, nomor nota, jurnal dibatalkan, Parang-ops, SSPD, riwayat tutup buku, pihak, event, teks CALK yang diubah, aset dibatalkan) ada di sheet `LAMPIRAN …`. Bila data melebihi baris template (jurnal, aset, event, tahun kabisat), baris disisipkan seperti Insert Rows Excel; lebih dari 40 akun ditolak (pakai JSON). File bisa dimasukkan kembali dengan `npm run seed:legacy -- file.xlsx` (sheet LAMPIRAN belum ikut terbaca). Diuji dengan `npm run check:backup`.
 - Saldo awal 3101 Ekuitas di cadangan memakai range yang melompati barisnya sendiri; rumus v2 (`SUMIFS($H$6:$H$45,…)` di H21) mencakup selnya sendiri sehingga menjadi circular reference saat dihitung ulang di Excel/Google Sheets.
 
@@ -384,7 +384,7 @@ Ini data keuangan dan pajak usaha, jadi keamanan dan jejak audit sama pentingnya
 
 | Area | Kebutuhan |
 | --- | --- |
-| Login | Owner dan admin: email + kata sandi yang kuat + verifikasi 2 langkah. Kasir: PIN 6 digit, dikunci 15 menit setelah 5 kali salah. Sesi berakhir setelah 12 jam tidak aktif (kasir: 8 jam). |
+| Login | Semua peran: username + password (minimal 8 karakter, bukan yang mudah ditebak). Akun dikunci 15 menit setelah 5 kali salah. Password sementara wajib diganti saat pertama masuk. Verifikasi 2 langkah untuk owner dan admin menyusul. Sesi berakhir setelah 12 jam tidak aktif (kasir: 8 jam). |
 | Hak akses | Dicek di server untuk setiap permintaan, bukan hanya disembunyikan di tampilan. |
 | Pemisahan dari Parang-ops | Repository, database, user database, subdomain, nama cookie sesi, variabel environment, dan backup sendiri. Tidak ada API, tabel, atau login bersama. Lihat bagian Batas dengan Parang-ops. |
 | Teknologi | Disarankan stack yang sama dengan Parang-ops (React + TypeScript + Tailwind, Express + TypeScript, PostgreSQL via Prisma) supaya tim tidak perlu belajar hal baru, tetapi sebagai project yang benar-benar terpisah. |
@@ -401,7 +401,7 @@ Ini data keuangan dan pajak usaha, jadi keamanan dan jejak audit sama pentingnya
 
 Kerjakan dalam 4 fase. Fase 1 dan 2 sudah cukup untuk menggantikan Excel; fase 3 dan 4 adalah tambahan nilai. Tim developer yang menentukan estimasi waktu tiap fase.
 
-1. **Fase 1: Fondasi & input harian.** Login dan peran (email + 2FA untuk owner/admin, PIN untuk kasir), Pengaturan, Daftar Akun, Pihak, Omzet Harian (termasuk tampilan HP untuk kasir dan bon per karyawan), Jurnal (dengan nomor nota), Aset Tetap, jejak audit.
+1. **Fase 1: Fondasi & input harian.** Login dan peran (username + password untuk semua peran), Pengaturan, Daftar Akun, Pihak, Omzet Harian (termasuk tampilan HP untuk kasir dan bon per karyawan), Jurnal (dengan nomor nota), Aset Tetap, jejak audit.
    - Selesai jika: kasir bisa input omzet dari HP, admin bisa input jurnal, dan semua validasi di bagian Model data berjalan.
 2. **Fase 2: Mesin laporan & tutup buku.** Jurnal otomatis (termasuk penyesuaian persediaan), Neraca Saldo, Buku Besar, Laba Rugi, Neraca, Arus Kas, Perubahan Ekuitas, cek kesehatan data, wizard tutup buku dengan input angka Parang-ops dan SSPD, riwayat cek Parang-ops, skrip migrasi.
    - Selesai jika: semua angka patokan di bagian Migrasi cocok sampai rupiah, lalu Excel dan web berjalan paralel selama satu bulan tanpa selisih.

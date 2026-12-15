@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import { randomBytes } from "crypto";
 import jwt from "jsonwebtoken";
-import { Role } from "@prisma/client";
+import { Role, User } from "@prisma/client";
 import prisma from "../prismaClient";
 import { HttpError, forbidden } from "../utils/httpError";
 
@@ -16,6 +16,8 @@ export interface SessionUser {
   id: number;
   name: string;
   role: Role;
+  tokenVersion: number;
+  mustChangePassword: boolean;
 }
 
 declare global {
@@ -39,9 +41,13 @@ function secret(): string {
   return (devSecret ??= randomBytes(32).toString("hex"));
 }
 
+export const toSession = (u: User): SessionUser => ({
+  id: u.id, name: u.name, role: u.role, tokenVersion: u.tokenVersion, mustChangePassword: u.mustChangePassword,
+});
+
 export function issueSession(res: Response, user: SessionUser) {
   const hours = IDLE_HOURS[user.role];
-  const token = jwt.sign({ sub: user.id, role: user.role, name: user.name }, secret(), { expiresIn: `${hours}h` });
+  const token = jwt.sign({ sub: user.id, role: user.role, name: user.name, v: user.tokenVersion }, secret(), { expiresIn: `${hours}h` });
   res.cookie(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -69,12 +75,19 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     }
     const user = await prisma.user.findUnique({ where: { id: Number(payload.sub) } });
     if (!user || !user.isActive) throw new HttpError(401, "Akun tidak aktif.");
-    req.user = { id: user.id, name: user.name, role: user.role };
+    // Password diganti/direset sejak sesi ini dibuat (atau sesi dari masa login PIN).
+    if (payload.v !== user.tokenVersion) throw new HttpError(401, "Sesi berakhir. Silakan masuk lagi.");
+    req.user = toSession(user);
     issueSession(res, req.user);
     next();
   } catch (err) {
     next(err);
   }
+}
+
+/** Password sementara harus diganti dulu; sampai itu hanya /api/auth/* yang bisa dipakai. */
+export function requireOwnPassword(req: Request, _res: Response, next: NextFunction) {
+  next(req.user?.mustChangePassword ? forbidden("Ganti password sementara Anda dulu.") : undefined);
 }
 
 /** Hak akses dicek di server untuk setiap permintaan (bukan hanya disembunyikan di UI). */

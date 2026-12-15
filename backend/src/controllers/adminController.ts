@@ -18,17 +18,19 @@ const intParam = (v: unknown, name: string) => {
 
 // ---------- auth ----------
 export async function postLogin(req: Request, res: Response) {
-  const { email, password, totp } = req.body ?? {};
-  if (!email || !password) throw badRequest("Email dan kata sandi wajib diisi.");
-  const r = await auth.loginWithPassword(String(email), String(password), totp ? String(totp) : undefined);
+  const { username, password, totp } = req.body ?? {};
+  if (typeof username !== "string" || typeof password !== "string" || !username.trim() || !password) {
+    throw badRequest("Isi username dan password.");
+  }
+  const client = String(req.headers["x-forwarded-for"] ?? req.ip ?? "").split(",")[0].trim();
+  const r = await auth.login(username, password, client, totp ? String(totp) : undefined);
   if ("needTotp" in r) return res.json({ needTotp: true });
   issueSession(res, r.user);
   res.json({ user: await auth.getMe(r.user.id) });
 }
-export async function postPinLogin(req: Request, res: Response) {
-  const client = String(req.headers["x-forwarded-for"] ?? req.ip ?? "").split(",")[0].trim();
-  const user = await auth.loginWithPin(String(req.body?.pin ?? ""), client);
-  issueSession(res, user);
+export async function postChangePassword(req: Request, res: Response) {
+  const user = await auth.changePassword(req.user!, String(req.body?.currentPassword ?? ""), String(req.body?.newPassword ?? ""));
+  issueSession(res, user); // perangkat ini tetap masuk, perangkat lain keluar
   res.json({ user: await auth.getMe(user.id) });
 }
 export async function postLogout(_req: Request, res: Response) {
@@ -51,10 +53,13 @@ export async function getUsers(_req: Request, res: Response) {
   res.json(await auth.listUsers());
 }
 export async function postUser(req: Request, res: Response) {
-  res.status(201).json({ id: await auth.saveUser(req.user!, null, req.body ?? {}) });
+  res.status(201).json(await auth.createUser(req.user!, req.body ?? {}));
 }
 export async function putUser(req: Request, res: Response) {
-  res.json({ id: await auth.saveUser(req.user!, intParam(req.params.id, "ID"), req.body ?? {}) });
+  res.json(await auth.updateUser(req.user!, intParam(req.params.id, "ID"), req.body ?? {}));
+}
+export async function postResetPassword(req: Request, res: Response) {
+  res.json(await auth.resetPassword(req.user!, intParam(req.params.id, "ID")));
 }
 export async function getAuditLogs(req: Request, res: Response) {
   res.json(

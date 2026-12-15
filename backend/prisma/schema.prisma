@@ -361,12 +361,20 @@ model PeriodClosing {
 model User {
   id                Int       @id @default(autoincrement())
   name              String
-  /// Wajib untuk owner/admin; kasir boleh kosong.
+  /// Huruf kecil. Kosong hanya pada akun lama (PIN) yang belum disiapkan (npm run akun -- siapkan).
+  username          String?   @unique
+  /// Tidak dipakai untuk login.
   email             String?   @unique
   role              Role
   passwordHash      String?   @map("password_hash")
+  /// Password sementara: wajib diganti sebelum bisa membuka data.
+  mustChangePassword Boolean  @default(false) @map("must_change_password")
+  /// Dinaikkan saat password diganti/direset atau akun dinonaktifkan: semua sesi lama langsung tidak berlaku.
+  tokenVersion      Int       @default(0) @map("token_version")
+  lastLoginAt       DateTime? @map("last_login_at")
   totpSecret        String?   @map("totp_secret")
   totpEnabled       Boolean   @default(false) @map("totp_enabled")
+  /// Tidak dipakai lagi sejak login username + password; boleh dihapus setelah semua server memakai versi baru.
   pinHash           String?   @map("pin_hash")
   failedLoginCount  Int       @default(0) @map("failed_login_count")
   lockedUntil       DateTime? @map("locked_until")

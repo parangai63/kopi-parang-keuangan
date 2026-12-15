@@ -2,6 +2,7 @@ import { useState } from "react";
 import { resetApi, ResetCounts } from "../api";
 import { useToast } from "../context/ToastContext";
 import { BULAN, num } from "../utils/format";
+import PasswordInput from "./PasswordInput";
 import { ErrorBox, Field, Loading, Panel } from "./ui";
 
 type Preview = ResetCounts & { empty: boolean };
@@ -42,7 +43,7 @@ type Format = "excel" | "json";
 
 /**
  * Reset data (owner): kosongkan semua data transaksi, mis. data dummy/percobaan, supaya bisa mulai dengan data asli.
- * Alur: pratinjau → unduh cadangan (Excel format laporan v2 atau JSON) → ketik RESET + PIN → hapus.
+ * Alur: pratinjau → unduh cadangan (Excel format laporan v2 atau JSON) → ketik RESET + password → hapus.
  */
 export default function ResetPanel() {
   const toast = useToast();
@@ -52,7 +53,7 @@ export default function ResetPanel() {
   const [saved, setSaved] = useState<Record<Format, boolean>>({ excel: false, json: false });
   const backedUp = saved.excel || saved.json;
   const [confirm, setConfirm] = useState("");
-  const [pin, setPin] = useState("");
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [downloading, setDownloading] = useState<Format | null>(null);
 
@@ -73,7 +74,7 @@ export default function ResetPanel() {
     setError("");
     setSaved({ excel: false, json: false });
     setConfirm("");
-    setPin("");
+    setPassword("");
   }
 
   async function download(format: Format) {
@@ -97,7 +98,7 @@ export default function ResetPanel() {
   async function run() {
     setBusy(true);
     try {
-      await resetApi.run({ confirm, pin });
+      await resetApi.run({ confirm, password });
       toast("Semua data sudah dikosongkan. Halaman dimuat ulang…");
       // Bulan tutup buku, tahun buku, dan cache semua halaman berubah: muat ulang aplikasi.
       setTimeout(() => window.location.reload(), 1200);
@@ -107,12 +108,12 @@ export default function ResetPanel() {
     }
   }
 
-  const canRun = !!p && !p.empty && backedUp && confirm === "RESET" && /^\d{6}$/.test(pin) && !busy;
+  const canRun = !!p && !p.empty && backedUp && confirm === "RESET" && !!password && !busy;
 
   return (
     <Panel
       title="Reset data"
-      hint="Mengosongkan SEMUA data transaksi secara permanen, misalnya data dummy atau uji coba, supaya bisa mulai dengan data asli. Daftar akun, pengguna & PIN, pengaturan, dan jejak audit tetap ada."
+      hint="Mengosongkan SEMUA data transaksi secara permanen, misalnya data dummy atau uji coba, supaya bisa mulai dengan data asli. Daftar akun, pengguna & password, pengaturan, dan jejak audit tetap ada."
       className="danger-zone"
     >
       {!p && !loading && !error ? (
@@ -156,9 +157,7 @@ export default function ResetPanel() {
                 <Field label='Ketik "RESET"'>
                   <input autoComplete="off" value={confirm} onChange={(e) => setConfirm(e.target.value)} disabled={!backedUp} />
                 </Field>
-                <Field label="PIN owner">
-                  <input type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} disabled={!backedUp} />
-                </Field>
+                <PasswordInput label="Password Anda (owner)" value={password} onChange={setPassword} autoComplete="current-password" disabled={!backedUp} />
               </fieldset>
               <div className="btns">
                 <button className="btn danger" type="submit" disabled={!canRun}>{busy ? "Menghapus…" : "Kosongkan semua data"}</button>

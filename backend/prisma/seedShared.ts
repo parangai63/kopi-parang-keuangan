@@ -1,6 +1,6 @@
 // Bagian yang dipakai bersama oleh seed.ts (data dummy) dan seed-legacy.ts (data asli Excel).
-import bcrypt from "bcryptjs";
 import { PrismaClient, Role } from "@prisma/client";
+import { hashPassword } from "../src/utils/password";
 
 /** Hapus SEMUA data (urutan mengikuti foreign key). Hanya untuk dev/staging, lewat SEED_RESET=1. */
 export async function wipe(prisma: PrismaClient) {
@@ -29,15 +29,17 @@ export async function wipe(prisma: PrismaClient) {
 export interface SeedUser {
   name: string;
   role: Role;
-  pin: string;
+  username: string;
+  /** Password sementara: wajib diganti saat pertama masuk. */
+  password: string;
 }
 
-/** Login sementara memakai PIN 6 digit untuk semua peran. Mengembalikan id per peran. */
+/** Akun awal, login username + password. Mengembalikan id per peran. */
 export async function createUsers(prisma: PrismaClient, users: SeedUser[]): Promise<Record<Role, number>> {
   const ids = {} as Record<Role, number>;
   for (const u of users) {
     const row = await prisma.user.create({
-      data: { name: u.name, role: u.role, pinHash: await bcrypt.hash(u.pin, 10) },
+      data: { name: u.name, role: u.role, username: u.username, passwordHash: await hashPassword(u.password), mustChangePassword: true },
     });
     ids[u.role] = row.id;
   }

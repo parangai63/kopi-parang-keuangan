@@ -2,20 +2,20 @@
 // (mis. membersihkan data dummy hasil `npm run seed`).
 //
 // Pengecualian tertulis dari aturan "hapus = soft delete" (spesifikasi: Reset data). Pengaman:
-// hanya owner, pratinjau + cadangan (Excel format v2 atau JSON), konfirmasi ketik RESET + PIN owner, satu transaksi database,
+// hanya owner, pratinjau + cadangan (Excel format v2 atau JSON), konfirmasi ketik RESET + password owner, satu transaksi database,
 // audit log TIDAK ikut dihapus dan reset itu sendiri dicatat. Bisa dimatikan dengan KPK_ALLOW_RESET=0.
 //
 // Dihapus : omzet harian (+ bon), semua jurnal (termasuk arsip jurnal sistem), aset tetap, SSPD, angka
 //           Parang-ops, riwayat tutup buku, rincian saldo awal per pihak, pihak, event (+ catatan),
 //           tahun buku selain yang pertama (+ teks CALK-nya).
 // Diubah  : saldo awal semua akun → 0; bulan tutup buku tahun pertama → 0 (belum ada yang ditutup).
-// Tetap   : daftar akun, pengguna & PIN, pengaturan tahun pertama, teks CALK tahun pertama, audit log.
-import bcrypt from "bcryptjs";
+// Tetap   : daftar akun, pengguna & password, pengaturan tahun pertama, teks CALK tahun pertama, audit log.
 import { Prisma } from "@prisma/client";
 import prisma from "../prismaClient";
 import { SessionUser } from "../middleware/auth";
 import { badRequest, forbidden, HttpError } from "../utils/httpError";
 import { jsonSafe } from "../utils/money";
+import { verifyPassword } from "../utils/password";
 import { logAudit } from "./auditService";
 import { buildExcelBackup } from "./backupExcelService";
 
@@ -99,12 +99,12 @@ export async function resetBackupExcel() {
   return buildExcelBackup();
 }
 
-export async function executeReset(user: SessionUser, body: { confirm?: unknown; pin?: unknown }) {
+export async function executeReset(user: SessionUser, body: { confirm?: unknown; password?: unknown }) {
   assertEnabled();
   if (body.confirm !== "RESET") throw badRequest('Ketik "RESET" (huruf besar) untuk konfirmasi.');
   const owner = await prisma.user.findUnique({ where: { id: user.id } });
-  if (!owner?.pinHash || !(await bcrypt.compare(String(body.pin ?? ""), owner.pinHash))) {
-    throw badRequest("PIN salah.");
+  if (!(await verifyPassword(String(body.password ?? ""), owner?.passwordHash))) {
+    throw badRequest("Password salah.");
   }
 
   return prisma.$transaction(

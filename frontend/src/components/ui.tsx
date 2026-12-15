@@ -1,11 +1,12 @@
 // Komponen UI kecil yang dipakai di semua halaman. Kelas CSS mengikuti rancangan original
 // (original/kopi-parang-keuangan-artifact.html) — lihat src/index.css.
-import { ReactNode } from "react";
-import { CalendarCheck, Loader2, Lock, LogOut } from "lucide-react";
+import { ReactNode, useState } from "react";
+import { CalendarCheck, KeyRound, Loader2, Lock, LogOut } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { BULAN } from "../utils/format";
 import type { DayStatus, Role } from "../types";
 import Select from "./Select";
+import { ChangePasswordDialog } from "./ChangePassword";
 
 export const ROLE_LABEL: Record<Role, string> = { OWNER: "Owner", ADMIN: "Admin keuangan", KASIR: "Kasir" };
 
@@ -18,6 +19,7 @@ export function Avatar({ name }: { name: string }) {
 /** Header halaman: baris utilitas (chip tutup buku, pengguna, keluar), lalu judul + sub dengan tombol aksi halaman di kanan. */
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   const { user, logout, switchYear } = useAuth();
+  const [changingPassword, setChangingPassword] = useState(false);
   // Pemilih tahun buku muncul untuk owner/admin bila sudah ada lebih dari satu tahun buku.
   const canPickYear = user && user.role !== "KASIR" && user.fiscalYears.length > 1;
   const oldYear = user && user.fiscalYear !== user.latestYear;
@@ -45,11 +47,17 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
               {user.name} <small>{ROLE_LABEL[user.role]}</small>
             </span>
           </span>
-          <button className="btn ghost sm" onClick={logout}>
-            <LogOut /> Keluar
-          </button>
+          <div className="btns">
+            <button className="btn ghost sm" onClick={() => setChangingPassword(true)}>
+              <KeyRound /> Ganti password
+            </button>
+            <button className="btn ghost sm" onClick={logout}>
+              <LogOut /> Keluar
+            </button>
+          </div>
         </div>
       )}
+      {changingPassword && <ChangePasswordDialog onClose={() => setChangingPassword(false)} />}
       <div className="top-main">
         <div className="top-title">
           <h1>{title}</h1>

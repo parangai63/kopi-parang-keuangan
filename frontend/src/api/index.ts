@@ -12,9 +12,10 @@ export type RemoveResult = { id: number; removed: "deleted" | "deactivated"; mes
 
 export const authApi = {
   me: () => api<{ user: Me }>("/auth/me"),
-  login: (email: string, password: string, totp?: string) =>
-    api<{ user?: Me; needTotp?: boolean }>("/auth/login", { method: "POST", body: { email, password, totp } }),
-  pin: (pin: string) => api<{ user: Me }>("/auth/pin", { method: "POST", body: { pin } }),
+  login: (username: string, password: string, totp?: string) =>
+    api<{ user?: Me; needTotp?: boolean }>("/auth/login", { method: "POST", body: { username, password, totp } }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    api<{ user: Me }>("/auth/change-password", { method: "POST", body: { currentPassword, newPassword } }),
   logout: () => api<{ ok: true }>("/auth/logout", { method: "POST" }),
   totpSetup: () => api<{ secret: string; otpauthUrl: string }>("/auth/totp/setup", { method: "POST" }),
   totpConfirm: (code: string) => api<{ ok: true }>("/auth/totp/confirm", { method: "POST", body: { code } }),
@@ -92,7 +93,7 @@ export const resetApi = {
   backup: () => api<unknown>("/reset/backup"),
   /** Cadangan Excel format laporan v2; lebih dari satu tahun buku → .zip. */
   backupExcel: () => apiDownload("/reset/backup.xlsx"),
-  run: (body: { confirm: string; pin: string }) => api<ResetCounts>("/reset", { method: "POST", body }),
+  run: (body: { confirm: string; password: string }) => api<ResetCounts>("/reset", { method: "POST", body }),
 };
 
 export const masterApi = {
@@ -144,7 +145,8 @@ export const closingApi = {
 
 export const userApi = {
   list: () => api<UserRow[]>("/users"),
-  create: (body: Record<string, unknown>) => api<Id>("/users", { method: "POST", body }),
+  create: (body: Record<string, unknown>) => api<Id & { temporaryPassword: string }>("/users", { method: "POST", body }),
+  resetPassword: (id: number) => api<{ temporaryPassword: string }>(`/users/${id}/reset-password`, { method: "POST" }),
   update: (id: number, body: Record<string, unknown>) => api<Id>(`/users/${id}`, { method: "PUT", body }),
   audit: (page = 1) => api<{ total: number; page: number; pageSize: number; rows: AuditRow[] }>(`/audit-logs${qs({ page })}`),
 };

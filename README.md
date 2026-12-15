@@ -47,19 +47,30 @@ npm run dev
 
 ### Login & data dummy
 
-Login sementara memakai **PIN 6 digit** untuk semua peran (tanpa pilih nama; PIN harus unik antar pengguna). `npm run seed` membuat data
+Semua peran login dengan **username + password**. `npm run seed` membuat data
 dummy (fiktif, Jan s.d. kemarin, bulan sebelum bulan berjalan sudah ditutup) dan 3 akun:
 
-| Nama | Peran | PIN |
-| --- | --- | --- |
-| Owner | Owner | 111111 |
-| Admin Keuangan | Admin | 222222 |
-| Kasir | Kasir | 333333 |
+| Nama | Peran | Username | Password sementara |
+| --- | --- | --- | --- |
+| Owner | Owner | owner | coba-owner |
+| Admin Keuangan | Admin | admin | coba-admin |
+| Kasir | Kasir | kasir | coba-kasir |
 
-PIN ini hanya untuk mencoba aplikasi. **Ganti di menu Pengguna & Riwayat sebelum dipakai sungguhan.**
+Password ini hanya untuk mencoba aplikasi dan wajib diganti saat pertama masuk. Pengguna lain dibuat owner di menu
+Pengguna & Riwayat.
+
+**Pindah dari versi PIN** (database yang sudah berisi), di folder `backend`. Hentikan `npm run dev` dulu:
+
+```bash
+npx prisma generate
+npx prisma migrate deploy     # menambah kolom; data tidak berubah
+npm run akun -- siapkan       # username dari nama + password sementara, ditampilkan SEKALI — catat
+```
+
+Lalu deploy backend dan frontend. Owner lupa password: `npm run akun -- reset <username>`.
 Isi ulang dari awal (menghapus SEMUA data): `SEED_RESET=1 npm run seed`.
 
-Untuk memakai data keuangan asli dari Excel v2, jalankan `npm run seed:legacy` (PIN dibuat acak dan ditampilkan sekali)
+Untuk memakai data keuangan asli dari Excel v2, jalankan `npm run seed:legacy` (password sementara dibuat acak dan ditampilkan sekali)
 — hanya di database yang aman untuk data asli.
 
 Port 4100/5174 sengaja berbeda dari Parang-ops (4000/5173) supaya keduanya bisa jalan bersamaan.

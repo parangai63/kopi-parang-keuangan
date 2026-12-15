@@ -4,7 +4,7 @@ import { Loading } from "./components/ui";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ToastProvider } from "./context/ToastContext";
 import { NAV, PageId } from "./types/navigation";
-import LoginPage from "./pages/Login";
+import LoginPage, { ForcedPasswordChange } from "./pages/Login";
 import DashboardPage from "./pages/Dashboard";
 import DailySalesPage from "./pages/DailySales";
 import KasirPage from "./pages/Kasir";
@@ -30,6 +30,7 @@ function AppContent() {
 
   if (checking) return <Loading label="Memeriksa sesi…" />;
   if (!user) return <LoginPage />;
+  if (user.mustChangePassword) return <ForcedPasswordChange />;
 
   return (
     <div className="app">

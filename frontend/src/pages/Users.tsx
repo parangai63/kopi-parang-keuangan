@@ -4,63 +4,93 @@ import { useApi } from "../utils/useApi";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { ErrorBox, Field, Loading, PageHeader, Panel, Pill, ROLE_LABEL } from "../components/ui";
-import type { Role } from "../types";
+import type { Role, UserRow } from "../types";
 import Select from "../components/Select";
 
-const digits = (v: string) => v.replace(/\D/g, "").slice(0, 6);
+const EMPTY = { id: null as number | null, name: "", username: "", role: "KASIR" as Role };
+const waktu = (iso: string) => new Date(iso).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" });
 
-/** Kelola pengguna (login PIN 6 digit) dan riwayat perubahan (audit log). Owner saja. */
+function StatusPill({ u }: { u: UserRow }) {
+  if (!u.isActive) return <Pill>nonaktif</Pill>;
+  if (!u.username || !u.hasPassword) return <Pill tone="wait">belum bisa masuk</Pill>;
+  if (u.locked) return <Pill tone="bad">terkunci 15 menit</Pill>;
+  if (u.mustChangePassword) return <Pill tone="wait">password sementara</Pill>;
+  return <Pill tone="ok">aktif</Pill>;
+}
+
+/** Kelola pengguna (login username + password) dan riwayat perubahan (audit log). Owner saja. */
 export default function UsersPage() {
-  const { user } = useAuth();
+  const { user, refresh } = useAuth();
   const toast = useToast();
   const users = useApi(() => userApi.list(), []);
   const [auditPage, setAuditPage] = useState(1);
   const audit = useApi(() => userApi.audit(auditPage), [auditPage]);
-  const [form, setForm] = useState({ name: "", role: "KASIR" as Role, pin: "" });
-  const [pinEdit, setPinEdit] = useState<{ id: number; pin: string } | null>(null);
+  const [form, setForm] = useState(EMPTY);
+  const [temp, setTemp] = useState<{ name: string; username: string; password: string } | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const fail = (err: unknown) => toast(err instanceof Error ? err.message : "Gagal.", "error");
-
-  async function add(e: FormEvent) {
-    e.preventDefault();
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
     try {
-      await userApi.create(form);
-      toast(`Pengguna ${form.name} dibuat.`);
-      setForm({ name: "", role: "KASIR", pin: "" });
+      await action();
       users.reload();
+      audit.reload();
     } catch (err) {
-      fail(err);
+      toast(err instanceof Error ? err.message : "Gagal.", "error");
+    } finally {
+      setBusy(false);
     }
   }
 
-  async function toggle(id: number, isActive: boolean) {
-    try {
-      await userApi.update(id, { isActive });
-      users.reload();
-    } catch (err) {
-      fail(err);
-    }
+  function save(e: FormEvent) {
+    e.preventDefault();
+    const { id, ...body } = form;
+    run(async () => {
+      if (id) {
+        await userApi.update(id, body);
+        toast(`Pengguna ${body.name} disimpan.`);
+        if (id === user?.id) await refresh();
+      } else {
+        const r = await userApi.create(body);
+        setTemp({ name: body.name, username: body.username.trim().toLowerCase(), password: r.temporaryPassword });
+      }
+      setForm(EMPTY);
+    });
   }
 
-  async function savePin(e: FormEvent) {
-    e.preventDefault();
-    if (!pinEdit) return;
+  function reset(u: UserRow) {
+    if (!window.confirm(`Reset password ${u.name}? Password lama tidak berlaku lagi dan semua perangkatnya keluar.`)) return;
+    run(async () => {
+      const r = await userApi.resetPassword(u.id);
+      setTemp({ name: u.name, username: u.username ?? "", password: r.temporaryPassword });
+    });
+  }
+
+  function toggle(u: UserRow) {
+    if (u.isActive && !window.confirm(`Nonaktifkan ${u.name}? Semua perangkatnya langsung keluar.`)) return;
+    run(() => userApi.update(u.id, { isActive: !u.isActive }).then(() => undefined));
+  }
+
+  async function copy() {
+    if (!temp) return;
     try {
-      await userApi.update(pinEdit.id, { pin: pinEdit.pin });
-      toast("PIN diganti.");
-      setPinEdit(null);
-    } catch (err) {
-      fail(err);
+      await navigator.clipboard.writeText(temp.password);
+      toast("Password sementara disalin.");
+    } catch {
+      toast("Tidak bisa menyalin otomatis. Catat manual.", "error");
     }
   }
 
   return (
     <>
-      <PageHeader title="Pengguna & riwayat perubahan" subtitle="Login memakai PIN 6 digit. Tabel pengguna & PIN sendiri, tidak disinkronkan dengan Parang-ops." />
+      <PageHeader title="Pengguna & riwayat perubahan" subtitle="Login memakai username dan password. Akun di sini terpisah dari akun Parang-ops." />
       <div className="grid">
-        <Panel title="Pengguna" hint="Owner bisa menambah, mengganti PIN, atau menonaktifkan pengguna.">
-          <form className="toolbar" onSubmit={add}>
+        <Panel title="Pengguna" hint="Pengguna baru mendapat password sementara, lalu wajib membuat password sendiri saat pertama masuk.">
+          <form className="toolbar" onSubmit={save}>
             <Field label="Nama" className="q"><input autoComplete="off" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+            <Field label="Username">
+              <input autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={30} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
+            </Field>
             <Field label="Peran">
               <Select
                 value={form.role}
@@ -69,34 +99,40 @@ export default function UsersPage() {
                 ariaLabel="Peran"
               />
             </Field>
-            <Field label="PIN 6 digit">
-              <input inputMode="numeric" maxLength={6} autoComplete="off" value={form.pin} onChange={(e) => setForm({ ...form, pin: digits(e.target.value) })} />
-            </Field>
-            <button className="btn" type="submit" disabled={!form.name.trim() || form.pin.length !== 6}>Tambah</button>
+            <button className="btn" type="submit" disabled={busy || !form.name.trim() || !form.username.trim()}>{form.id ? "Simpan" : "Tambah"}</button>
+            {form.id && <button className="btn ghost" type="button" onClick={() => setForm(EMPTY)}>Batal</button>}
           </form>
+          {temp && (
+            <div className="temp-pw" role="status">
+              <div>
+                Password sementara untuk <b>{temp.name}</b> (username <b>{temp.username}</b>):
+                <code>{temp.password}</code>
+                <span className="note">Berikan ke orangnya sekarang. Setelah ditutup, password ini tidak bisa dilihat lagi.</span>
+              </div>
+              <div className="btns">
+                <button className="btn sm" type="button" onClick={copy}>Salin</button>
+                <button className="btn ghost sm" type="button" onClick={() => setTemp(null)}>Tutup</button>
+              </div>
+            </div>
+          )}
           {users.loading ? <Loading /> : users.error || !users.data ? <ErrorBox message={users.error ?? ""} onRetry={users.reload} /> : (
             <div className="tw">
               <table className="t">
-                <thead><tr><th>Nama</th><th>Peran</th><th>Status</th><th /></tr></thead>
+                <thead><tr><th>Nama</th><th>Username</th><th>Peran</th><th>Status</th><th>Terakhir masuk</th><th /></tr></thead>
                 <tbody>
                   {users.data.map((u) => (
                     <tr key={u.id}>
                       <td>{u.name}{u.id === user?.id && <span className="note"> (Anda)</span>}</td>
+                      <td>{u.username ?? <span className="note">belum diisi</span>}</td>
                       <td>{ROLE_LABEL[u.role]}</td>
-                      <td>{u.isActive ? <Pill tone="ok">aktif</Pill> : <Pill>nonaktif</Pill>}</td>
+                      <td><StatusPill u={u} /></td>
+                      <td className="acc">{u.lastLoginAt ? waktu(u.lastLoginAt) : "—"}</td>
                       <td className="act">
-                        {pinEdit?.id === u.id ? (
-                          <form onSubmit={savePin} className="btns" style={{ justifyContent: "flex-end" }}>
-                            <input className="mini" inputMode="numeric" maxLength={6} autoFocus placeholder="PIN baru" aria-label="PIN baru" style={{ width: 96 }} value={pinEdit.pin} onChange={(e) => setPinEdit({ id: u.id, pin: digits(e.target.value) })} />
-                            <button className="linkbtn" type="submit" disabled={pinEdit.pin.length !== 6}>Simpan</button>
-                            <button type="button" className="linkbtn" style={{ color: "var(--muted)" }} onClick={() => setPinEdit(null)}>Batal</button>
-                          </form>
-                        ) : (
-                          <div className="btns" style={{ justifyContent: "flex-end", gap: 14 }}>
-                            <button className="linkbtn" onClick={() => setPinEdit({ id: u.id, pin: "" })}>Ganti PIN</button>
-                            {u.id !== user?.id && <button className="linkbtn" onClick={() => toggle(u.id, !u.isActive)}>{u.isActive ? "Nonaktifkan" : "Aktifkan"}</button>}
-                          </div>
-                        )}
+                        <div className="btns" style={{ justifyContent: "flex-end", gap: 14 }}>
+                          <button className="linkbtn" disabled={busy} onClick={() => setForm({ id: u.id, name: u.name, username: u.username ?? "", role: u.role })}>Ubah</button>
+                          {u.id !== user?.id && <button className="linkbtn" disabled={busy || !u.username} title={u.username ? undefined : "Isi username dulu lewat Ubah"} onClick={() => reset(u)}>Reset password</button>}
+                          {u.id !== user?.id && <button className="linkbtn" disabled={busy} onClick={() => toggle(u)}>{u.isActive ? "Nonaktifkan" : "Aktifkan"}</button>}
+                        </div>
                       </td>
                     </tr>
                   ))}

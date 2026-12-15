@@ -11,8 +11,8 @@ Agen AI yang ditugaskan di bagian Backend WAJIB mematuhi spesifikasi ini.
 *   **Database**: PostgreSQL — database sendiri (mis. `kopiparang_keuangan`) dengan user database sendiri.
     User ini tidak boleh punya akses ke database Parang-ops, dan sebaliknya.
 *   **Development Server**: `ts-node-dev` (`npm run dev`, port **4100**).
-*   **Auth**: sementara semua peran login PIN 6 digit. `jsonwebtoken` (cookie httpOnly `kpk_session`),
-    `bcryptjs` (PIN & password), `otplib` (2FA TOTP — kode login email + 2FA ada tapi belum dipakai UI).
+*   **Auth**: semua peran login username + password (`utils/password.ts`). `jsonwebtoken` (cookie httpOnly `kpk_session`),
+    `bcryptjs` (password), `otplib` (2FA TOTP, opsional — belum ada layar untuk mengaktifkannya).
 *   **Deploy**: Vercel (`api/index.ts` + `vercel.json`), sama seperti Parang-ops, di subdomain sendiri.
 
 ## 2. Struktur Arsitektur & Folder
@@ -23,9 +23,10 @@ backend/
   prisma/
     schema.prisma         model data (sumber: docs/SPESIFIKASI.md bagian Model data)
     migrations/           migrasi SQL — jangan edit migrasi yang sudah di-deploy
-    seed.ts               data DUMMY + 3 akun PIN (diuji mesin sebelum ditulis); seed-legacy.ts = data asli
+    seed.ts               data DUMMY + 3 akun (diuji mesin sebelum ditulis); seed-legacy.ts = data asli
     seedShared.ts         wipe + pembuatan akun, dipakai kedua seed
     excelData.ts          pembaca file Excel v2 langsung (kolom input) → input mesin + cek ke sheet MUTASI
+  scripts/akun.ts         kelola akun dari terminal (siapkan akun lama, reset owner)
   scripts/check-patokan.ts  uji angka patokan Excel v2 terhadap mesin TS
   src/
     engine/               MESIN HITUNG MURNI (tanpa Prisma/Express): engine.ts, types.ts

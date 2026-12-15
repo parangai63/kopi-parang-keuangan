@@ -89,7 +89,7 @@ button, input, select { font: inherit; color: inherit; }
 main { min-width: 0; padding-inline: 28px; padding-block: 0 48px; }
 .top { display: flex; flex-direction: column; gap: 16px; padding-block: 18px 22px; }
 .top-util { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
-.top-util > * { height: 40px; }
+.top-util > *, .top-util > .btns > .btn { height: 40px; }
 .top-main { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 20px; }
 .top-title { min-width: 0; }
 .top h1 { font-family: var(--f-display); font-weight: 800; font-size: 28px; letter-spacing: -.025em; margin: 0; text-wrap: balance; }
@@ -202,7 +202,7 @@ main { min-width: 0; padding-inline: 28px; padding-block: 0 48px; }
 form.f { display: flex; flex-direction: column; gap: 14px; }
 fieldset { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 legend { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 6px; padding: 0; }
-label.fld { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 500; color: var(--muted); min-width: 0; }
+label.fld, .fld.pw-fld { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 500; color: var(--muted); min-width: 0; }
 .fld input, .fld select { min-height: 40px; }
 /* Label panjang yang turun baris tidak menggeser input: input selalu rata bawah dalam satu baris grid. */
 .fld > input, .fld > select, .fld > textarea { margin-top: auto; }
@@ -439,7 +439,20 @@ a { color: var(--accent-text); }
 .login .mark { width: 48px; height: 48px; border-radius: 14px; padding: 6px; background: var(--espresso); box-shadow: 0 8px 18px -8px rgba(43, 29, 20, .7); }
 .login .btns { display: block; }
 .login .btn { display: flex; width: 100%; min-height: 46px; font-size: 14.5px; }
-.pin-input { text-align: center; letter-spacing: .6em; font-size: 22px !important; font-weight: 700; font-family: var(--f-mono); padding-block: 12px !important; }
+/* Kolom password dengan tombol mata (components/PasswordInput.tsx). Ikon mata bawaan Edge disembunyikan supaya tidak dobel. */
+.pw { position: relative; display: block; }
+.pw input { width: 100%; padding-right: 48px; }
+.pw input::-ms-reveal, .pw input::-ms-clear { display: none; }
+.pw button { all: unset; box-sizing: border-box; cursor: pointer; position: absolute; inset: 0 0 0 auto; width: 44px; display: grid; place-items: center; border-radius: 12px; color: var(--muted); }
+.pw button:hover { color: var(--ink); }
+.pw button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pw button svg { width: 18px; height: 18px; }
+.login .btn + .btn { margin-top: 10px; }
+.dlg { width: min(420px, calc(100vw - 28px)); margin: auto; padding: 24px; border: 1px solid var(--line); border-radius: 22px; background: var(--surface); color: var(--ink); box-shadow: 0 24px 60px -28px rgba(43, 29, 20, .45); }
+.dlg::backdrop { background: rgba(43, 29, 20, .4); }
+.dlg h2 { font-size: 18px; margin: 0 0 14px; }
+.temp-pw { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding: 14px 16px; border-radius: 14px; background: var(--sunk); border: 1px solid var(--line); font-size: 13.5px; }
+.temp-pw code { display: block; margin-block: 4px; font-family: var(--f-mono); font-size: 18px; font-weight: 700; user-select: all; }
 
 /* ---------- Dropdown (components/Select.tsx) ----------
    Lebar daftar = opsi terpanjang (max-content, diukur saat dibuka). Kotak cari & bagian "tambah" diberi

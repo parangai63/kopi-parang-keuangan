@@ -1,5 +1,18 @@
 # Perubahan
 
+## 15 Desember 2026: login username + password
+
+- PIN 6 digit diganti **username + password** untuk semua peran, mengikuti Parang-ops. Peran tetap Owner, Admin
+  keuangan, Kasir, dengan hak akses yang sama. Akun tetap terpisah dari Parang-ops.
+- Owner membuat akun di Pengguna & Riwayat dan mendapat password sementara (tampil sekali, bisa disalin); pemilik akun
+  wajib menggantinya saat pertama masuk. Owner juga bisa mengubah nama/username/peran dan mereset password.
+- Tombol **Ganti password** di header semua halaman. Ganti/reset password dan penonaktifan langsung mengeluarkan
+  perangkat lain.
+- Akun dikunci 15 menit setelah 5 kali salah; satu alamat internet dibatasi 20 kali salah per 15 menit.
+- Reset data dikonfirmasi dengan password owner (sebelumnya PIN).
+- Migrasi `20261215000000_username_password` (hanya menambah kolom) dan skrip `npm run akun`. Langkah pindah dari versi
+  PIN ada di README.
+
 ## 15 Desember 2026: akun pendapatan bisa ditambah
 
 - Sebelumnya akun baru dari dropdown jurnal selalu menjadi beban usaha 61xx, apa pun namanya ("Pendapatan
