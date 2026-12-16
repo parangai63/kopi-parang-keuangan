@@ -10,7 +10,7 @@ import AccountSelect from "./AccountSelect";
 import type { Account, EventItem, Party } from "../types";
 
 /** Tanggal bawaan: hari ini, atau 31 Desember bila sedang melihat tahun buku lain (mis. koreksi tahun lalu). */
-const defaultDate = (fiscalYear?: number) => {
+export const defaultDate = (fiscalYear?: number) => {
   const t = todayJakarta();
   return fiscalYear && Number(t.slice(0, 4)) !== fiscalYear ? `${fiscalYear}-12-31` : t;
 };

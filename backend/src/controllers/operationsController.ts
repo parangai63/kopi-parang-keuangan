@@ -49,6 +49,9 @@ export async function getJournalById(req: Request, res: Response) {
 export async function postJournal(req: Request, res: Response) {
   res.status(201).json(await journal.createJournal(req.user!, req.body ?? {}));
 }
+export async function postJournalBatch(req: Request, res: Response) {
+  res.status(201).json(await journal.createJournals(req.user!, req.body?.entries));
+}
 export async function putJournal(req: Request, res: Response) {
   res.json(await journal.updateJournal(req.user!, intParam(req.params.id, "ID"), req.body ?? {}));
 }

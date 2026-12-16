@@ -92,27 +92,38 @@ async function nextVoucherNo(tx: Prisma.TransactionClient): Promise<string> {
 const include = { lines: { include: { account: true } }, event: true, party: true } as const;
 
 export async function createJournal(user: SessionUser, input: JournalInput) {
-  const v = await validate(input);
+  return (await createJournals(user, [input]))[0];
+}
+
+/** Beberapa jurnal dari satu kejadian (mis. gaji + potongan bon): tersimpan semua atau tidak sama sekali. */
+export async function createJournals(user: SessionUser, inputs: JournalInput[]) {
+  if (!Array.isArray(inputs) || !inputs.length || inputs.length > 10) throw badRequest("Kirim 1 sampai 10 jurnal.");
+  const valid: Awaited<ReturnType<typeof validate>>[] = [];
+  for (const input of inputs) valid.push(await validate(input ?? {}));
   // Retry kecil jika dua admin menyimpan bersamaan dan nomor bukti bentrok (unique).
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       return await prisma.$transaction(async (tx) => {
-        const voucherNo = await nextVoucherNo(tx);
-        const entry = await tx.journalEntry.create({
-          data: {
-            voucherNo, date: v.date, description: v.description, receiptNo: v.receiptNo, kind: "UMUM",
-            eventId: v.eventId, partyId: v.partyId, createdById: user.id, updatedById: user.id,
-            lines: {
-              create: [
-                { accountId: v.debitId, debit: v.amount, credit: 0n },
-                { accountId: v.creditId, debit: 0n, credit: v.amount },
-              ],
+        const saved: { id: number; voucherNo: string }[] = [];
+        for (const v of valid) {
+          const voucherNo = await nextVoucherNo(tx);
+          const entry = await tx.journalEntry.create({
+            data: {
+              voucherNo, date: v.date, description: v.description, receiptNo: v.receiptNo, kind: "UMUM",
+              eventId: v.eventId, partyId: v.partyId, createdById: user.id, updatedById: user.id,
+              lines: {
+                create: [
+                  { accountId: v.debitId, debit: v.amount, credit: 0n },
+                  { accountId: v.creditId, debit: 0n, credit: v.amount },
+                ],
+              },
             },
-          },
-          include,
-        });
-        await logAudit(tx, { userId: user.id, tableName: "journal_entries", recordId: entry.id, action: "CREATE", after: entry });
-        return { id: entry.id, voucherNo };
+            include,
+          });
+          await logAudit(tx, { userId: user.id, tableName: "journal_entries", recordId: entry.id, action: "CREATE", after: entry });
+          saved.push({ id: entry.id, voucherNo });
+        }
+        return saved;
       });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002" && attempt < 2) continue;

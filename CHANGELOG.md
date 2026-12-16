@@ -1,5 +1,13 @@
 # Perubahan
 
+## 17 Desember 2026: tombol cepat di Jurnal
+
+- Tombol **Pindah kas**, **Prive**, **Setoran modal**, dan **Bayar gaji** di menu Jurnal: cukup isi nominal dan pilih
+  kasnya, akun debet/kredit diisi aplikasi. Hasilnya jurnal biasa yang bisa diubah atau dibatalkan.
+- Bayar gaji bisa memotong bon karyawan: tersimpan sebagai dua jurnal sekaligus lewat `POST /api/journal/batch`
+  (semua tersimpan atau tidak sama sekali). Nama karyawan hanya dicatat di jurnal potongan bon.
+- `engine.ts` dan database tidak berubah.
+
 ## 17 Desember 2026: Ringkasan menampilkan angka sementara
 
 - Halaman Ringkasan punya pilihan **Resmi** dan **Sementara** seperti menu Laporan. Bila belum ada bulan ditutup,

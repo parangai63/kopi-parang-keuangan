@@ -60,6 +60,9 @@ export const journalApi = {
     api<JournalPage>(`/journal${qs(f)}`),
   get: (id: number) => api<JournalDetail>(`/journal/${id}`),
   create: (body: JournalInput) => api<{ id: number; voucherNo: string }>("/journal", { method: "POST", body: clean(body) }),
+  /** Beberapa jurnal sekaligus: tersimpan semua atau tidak sama sekali. */
+  createMany: (entries: JournalInput[]) =>
+    api<{ id: number; voucherNo: string }[]>("/journal/batch", { method: "POST", body: { entries: entries.map(clean) } }),
   update: (id: number, body: JournalInput) => api<{ id: number; voucherNo: string }>(`/journal/${id}`, { method: "PUT", body: clean(body) }),
   void: (id: number) => api<{ voucherNo: string }>(`/journal/${id}/void`, { method: "POST" }),
 };

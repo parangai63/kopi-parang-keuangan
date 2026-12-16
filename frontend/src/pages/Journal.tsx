@@ -8,6 +8,7 @@ import { BULAN, num, rp, tgl } from "../utils/format";
 import { ErrorBox, Field, Loading, PageHeader, Pill } from "../components/ui";
 import ExportMenu from "../components/ExportMenu";
 import JournalForm from "../components/JournalForm";
+import QuickEntry, { QUICK, QuickKind } from "../components/QuickEntry";
 import AccountSelect from "../components/AccountSelect";
 import Select from "../components/Select";
 
@@ -31,6 +32,7 @@ export default function JournalPage() {
   const [page, setPage] = useState(1);
   // null = form tertutup, "new" = transaksi baru, angka = id jurnal yang diedit.
   const [form, setForm] = useState<null | "new" | number>(null);
+  const [quick, setQuick] = useState<QuickKind | null>(null);
   const accounts = useApi(() => masterApi.accounts(), []);
   const events = useApi(() => masterApi.events(), []);
   const parties = useApi(() => masterApi.parties(), []);
@@ -75,6 +77,7 @@ export default function JournalPage() {
   }, [savedId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function startEdit(id: number) {
+    setQuick(null);
     setForm(id);
     setSavedId(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -88,6 +91,15 @@ export default function JournalPage() {
     setForm(null);
   }
 
+  async function showSaved(message: string, id: number) {
+    toast(message);
+    setForm(null);
+    setQuick(null);
+    // Tunggu daftar terbaru dulu (useApi menampilkan data lama selama memuat), baru sorot barisnya.
+    await list.reload();
+    setSavedId(id);
+  }
+
   return (
     <>
       <PageHeader
@@ -95,7 +107,7 @@ export default function JournalPage() {
         subtitle={d ? `${num(d.total)} transaksi · total ${rp(d.totalAmount)}` : ""}
         actions={
           <>
-            {form === null && <button className="btn" onClick={() => setForm("new")}>+ Transaksi baru</button>}
+            {form === null && <button className="btn" onClick={() => { setQuick(null); setForm("new"); }}>+ Transaksi baru</button>}
             <ExportMenu
               disabled={!d}
               build={async () => ({
@@ -115,6 +127,25 @@ export default function JournalPage() {
           </>
         }
       />
+      {canEdit && form === null && accounts.data && (
+        <div className="btns" role="group" aria-label="Transaksi cepat" style={{ margin: "0 0 14px" }}>
+          {(Object.keys(QUICK) as QuickKind[]).map((k) => (
+            <button key={k} className={`btn sm ${quick === k ? "" : "ghost"}`} aria-pressed={quick === k} onClick={() => setQuick(quick === k ? null : k)}>
+              {QUICK[k].label}
+            </button>
+          ))}
+        </div>
+      )}
+      {quick && form === null && accounts.data && (
+        <QuickEntry
+          key={quick}
+          kind={quick}
+          accounts={accounts.data}
+          parties={parties.data ?? []}
+          onCancel={() => setQuick(null)}
+          onSaved={(nos, id) => showSaved(`${QUICK[quick].label} tersimpan sebagai ${nos}.`, id)}
+        />
+      )}
       {form !== null && accounts.data && (
         <JournalForm
           key={String(form)}
@@ -124,13 +155,7 @@ export default function JournalPage() {
           editId={form === "new" ? undefined : form}
           onMasterChanged={() => { accounts.reload(); events.reload(); parties.reload(); }}
           onCancel={closeForm}
-          onSaved={async (no, id) => {
-            toast(form === "new" ? `Tersimpan sebagai ${no}.` : `${no} diperbarui.`);
-            setForm(null);
-            // Tunggu daftar terbaru dulu (useApi menampilkan data lama selama memuat), baru sorot barisnya.
-            await list.reload();
-            setSavedId(id);
-          }}
+          onSaved={(no, id) => showSaved(form === "new" ? `Tersimpan sebagai ${no}.` : `${no} diperbarui.`, id)}
         />
       )}
       <div className="toolbar">
