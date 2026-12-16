@@ -4,7 +4,7 @@ import prisma from "../prismaClient";
 import { SessionUser } from "../middleware/auth";
 import { badRequest } from "../utils/httpError";
 import { BULAN } from "../engine/engine";
-import { computeLedger } from "./ledgerService";
+import { computeReport } from "./ledgerService";
 import { logAudit } from "./auditService";
 
 export interface NoteSection {
@@ -69,11 +69,11 @@ export const DEFAULT_SECTIONS: NoteSection[] = [
 const rupiah = (n: number) => Math.round(n).toLocaleString("id-ID");
 
 /** Angka yang bisa dipakai di teks CALK. Label tampil di layar edit sebagai daftar placeholder. */
-async function noteVariables() {
-  const { settings, result: R } = await computeLedger();
+async function noteVariables(asOf?: string) {
+  const { settings, result: R, provisional } = await computeReport(asOf);
   const B = R.balanceSheet.closing;
   const BLN = R.closedMonth;
-  const lastDay = BLN ? new Date(Date.UTC(R.year, BLN, 0)).getUTCDate() : 0;
+  const lastDay = asOf ? Number(asOf.slice(8)) : BLN ? new Date(Date.UTC(R.year, BLN, 0)).getUTCDate() : 0;
   let pbjtUnderpaid = 0;
   for (let m = 1; m <= BLN; m++) pbjtUnderpaid += R.tax[m].underpaid;
   const worstEvent = R.events.filter((e) => e.profit < 0).sort((a, b) => a.profit - b.profit)[0];
@@ -106,19 +106,19 @@ async function noteVariables() {
     },
     { key: "event_rugi_nominal", label: "Nominal rugi event terbesar", value: worstEvent ? rupiah(-worstEvent.profit) : "0" },
   ];
-  return { year: R.year, closedMonth: BLN, vars };
+  return { year: R.year, closedMonth: BLN, provisional, vars };
 }
 
 export const renderNote = (body: string, values: Record<string, string>) =>
   body.replace(/\{(\w+)\}/g, (m, k: string) => (k in values ? values[k] : m));
 
-export async function getNotes() {
-  const { year, closedMonth, vars } = await noteVariables();
+export async function getNotes(asOf?: string) {
+  const { year, closedMonth, provisional, vars } = await noteVariables(asOf);
   const rows = await prisma.reportNote.findMany({ where: { fiscalYear: year }, orderBy: { sortOrder: "asc" } });
   const sections: NoteSection[] = rows.length ? rows.map((r) => ({ title: r.title, body: r.body })) : DEFAULT_SECTIONS;
   const values = Object.fromEntries(vars.map((v) => [v.key, v.value]));
   return {
-    year, closedMonth, isDefault: !rows.length, variables: vars,
+    year, closedMonth, provisional, isDefault: !rows.length, variables: vars,
     sections: sections.map((s) => ({ ...s, rendered: renderNote(s.body, values) })),
   };
 }

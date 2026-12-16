@@ -1,5 +1,13 @@
 # Perubahan
 
+## 16 Desember 2026: laporan sementara sebelum tutup buku
+
+- Menu Laporan punya pilihan **Resmi** dan **Sementara**. Sementara = data s.d. tanggal yang dipilih di bulan yang belum
+  ditutup, berlaku untuk ketujuh laporan dan paket ekspor. Bila belum ada bulan ditutup, langsung terbuka di Sementara.
+- Selalu bertanda SEMENTARA (layar, isi dan nama file ekspor), dengan daftar hal yang belum lengkap di layar.
+- `engine.ts` dan database tidak berubah; pemotongan data ada di `backend/src/engine/provisional.ts`.
+  `check:patokan` punya skenario laporan sementara.
+
 ## 15 Desember 2026: login username + password
 
 - PIN 6 digit diganti **username + password** untuk semua peran, mengikuti Parang-ops. Peran tetap Owner, Admin

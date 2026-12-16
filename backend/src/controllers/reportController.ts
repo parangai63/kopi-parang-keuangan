@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { extraRevenueOf, generalLedger } from "../engine/engine";
-import { computeLedger } from "../services/ledgerService";
+import { computeLedger, computeReport } from "../services/ledgerService";
 import { latestEventNotes } from "../services/masterDataService";
 import * as notes from "../services/notesService";
 import { serializeSettings } from "../services/settingsService";
@@ -9,6 +9,9 @@ import { badRequest } from "../utils/httpError";
 
 // Semua laporan hanya-baca, dihitung dari mesin (src/engine). Bulan > closedMonth
 // tidak ditampilkan di laporan resmi bulanan.
+
+/** `?asOf=YYYY-MM-DD` = laporan SEMENTARA per tanggal; tanpa itu laporan resmi s.d. bulan tutup buku. */
+const asOfOf = (req: Request) => (req.query.asOf ? String(req.query.asOf) : undefined);
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 
@@ -64,11 +67,11 @@ export async function getDashboard(_req: Request, res: Response) {
   });
 }
 
-export async function getProfitLoss(_req: Request, res: Response) {
-  const { settings, result: R } = await computeLedger();
+export async function getProfitLoss(req: Request, res: Response) {
+  const { settings, result: R, provisional } = await computeReport(asOfOf(req));
   res.json({
     year: R.year,
-    closedMonth: R.closedMonth,
+    closedMonth: R.closedMonth, provisional,
     opexAccounts: R.accounts.filter((a) => a.code.startsWith("61")).map((a) => ({ code: a.code, name: a.name })),
     extraRevenueAccounts: extraRevenueOf(R.accounts).map((a) => ({ code: a.code, name: a.name })),
     months: range(R.closedMonth).map((m) => ({ month: m, ...R.profitLoss[m] })),
@@ -77,40 +80,40 @@ export async function getProfitLoss(_req: Request, res: Response) {
   });
 }
 
-export async function getBalanceSheet(_req: Request, res: Response) {
-  const { result: R } = await computeLedger();
-  res.json({ year: R.year, closedMonth: R.closedMonth, ...R.balanceSheet });
+export async function getBalanceSheet(req: Request, res: Response) {
+  const { result: R, provisional } = await computeReport(asOfOf(req));
+  res.json({ year: R.year, closedMonth: R.closedMonth, provisional, ...R.balanceSheet });
 }
 
-export async function getCashFlow(_req: Request, res: Response) {
-  const { result: R } = await computeLedger();
+export async function getCashFlow(req: Request, res: Response) {
+  const { result: R, provisional } = await computeReport(asOfOf(req));
   const months = range(R.closedMonth);
   res.json({
     year: R.year,
-    closedMonth: R.closedMonth,
+    closedMonth: R.closedMonth, provisional,
     lines: Object.fromEntries(Object.entries(R.cashFlowLines).map(([k, v]) => [k, months.map((m) => v[m])])),
     months: months.map((m) => ({ month: m, ...R.cashFlow[m] })),
     cashLedgerTotal: R.cashLedgerTotal,
   });
 }
 
-export async function getEquityChanges(_req: Request, res: Response) {
-  const { result: R } = await computeLedger();
-  res.json({ year: R.year, closedMonth: R.closedMonth, months: range(R.closedMonth).map((m) => ({ month: m, ...R.equity[m] })) });
+export async function getEquityChanges(req: Request, res: Response) {
+  const { result: R, provisional } = await computeReport(asOfOf(req));
+  res.json({ year: R.year, closedMonth: R.closedMonth, provisional, months: range(R.closedMonth).map((m) => ({ month: m, ...R.equity[m] })) });
 }
 
-export async function getTrialBalance(_req: Request, res: Response) {
-  const { result: R } = await computeLedger();
-  res.json({ year: R.year, closedMonth: R.closedMonth, rows: R.trialBalance });
+export async function getTrialBalance(req: Request, res: Response) {
+  const { result: R, provisional } = await computeReport(asOfOf(req));
+  res.json({ year: R.year, closedMonth: R.closedMonth, provisional, rows: R.trialBalance });
 }
 
 export async function getGeneralLedger(req: Request, res: Response) {
   const account = String(req.query.account ?? "");
   if (!account) throw badRequest("Parameter ?account= (nama akun) wajib diisi.");
-  const { result: R } = await computeLedger();
+  const { result: R, provisional } = await computeReport(asOfOf(req));
   const gl = generalLedger(R, account);
   if (!gl) throw badRequest(`Akun "${account}" tidak ditemukan.`);
-  res.json({ year: R.year, closedMonth: R.closedMonth, ...gl });
+  res.json({ year: R.year, closedMonth: R.closedMonth, provisional, ...gl });
 }
 
 export async function getEvents(_req: Request, res: Response) {
@@ -155,8 +158,8 @@ export async function getTax(_req: Request, res: Response) {
 }
 
 /** CALK (sheet CALK): teks per bagian dengan angka terisi otomatis. */
-export async function getNotes(_req: Request, res: Response) {
-  res.json(await notes.getNotes());
+export async function getNotes(req: Request, res: Response) {
+  res.json(await notes.getNotes(asOfOf(req)));
 }
 
 export async function putNotes(req: Request, res: Response) {

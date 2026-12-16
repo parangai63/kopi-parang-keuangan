@@ -4,9 +4,10 @@ import { reportApi } from "../../api";
 import { useApi } from "../../utils/useApi";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
-import { periodLabel } from "../../utils/format";
+import { reportFilename, reportPeriod } from "../../utils/format";
 import { ErrorBox, Field, Loading } from "../ui";
 import ExportMenu from "../ExportMenu";
+import ProvisionalNote from "./ProvisionalNote";
 import type { ExportSpec } from "../../utils/exportTable";
 import type { NoteSection, NotesReport } from "../../types";
 
@@ -18,17 +19,18 @@ export function calkExport(n: NotesReport): ExportSpec {
     for (const p of s.rendered.split("\n").filter(Boolean)) rows.push({ no: "", text: p });
   });
   return {
-    filename: "calk", title: "Catatan atas Laporan Keuangan", period: periodLabel(n.year, n.closedMonth),
+    filename: reportFilename("calk", n), title: "Catatan atas Laporan Keuangan", period: reportPeriod(n),
     columns: [{ header: "No", key: "no" }, { header: "Catatan", key: "text" }], rows,
   };
 }
 
 /** Sheet CALK: teks per bagian, angka terisi otomatis dari laporan. Owner bisa mengubah teks & placeholder. */
-export default function Calk() {
+export default function Calk({ asOf }: { asOf?: string }) {
   const { user } = useAuth();
   const toast = useToast();
-  const canEdit = user?.role === "OWNER";
-  const { data, loading, error, reload } = useApi(() => reportApi.notes(), []);
+  // Teks CALK diubah dari laporan resmi saja; versi sementara hanya untuk dibaca.
+  const canEdit = user?.role === "OWNER" && !asOf;
+  const { data, loading, error, reload } = useApi(() => reportApi.notes(asOf), [asOf]);
   const [draft, setDraft] = useState<NoteSection[] | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -110,10 +112,11 @@ export default function Calk() {
 
   return (
     <>
+      <ProvisionalNote info={data.provisional} />
       <div className="rep-bar">
         <div className="rep-head">
           <img src="/logo-parang-hitam.png" alt="" className="rep-logo" aria-hidden="true" />
-          <span>KOPI PARANG · {periodLabel(data.year, data.closedMonth)}</span>
+          <span>KOPI PARANG · {reportPeriod(data)}</span>
         </div>
         <div className="btns" style={{ margin: 0 }}>
           {canEdit && <button className="btn ghost" onClick={() => setDraft(data.sections.map(({ title, body }) => ({ title, body })))}>Ubah teks</button>}

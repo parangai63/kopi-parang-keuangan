@@ -1,19 +1,21 @@
 import { useState } from "react";
 import { masterApi, reportApi } from "../../api";
 import { useApi } from "../../utils/useApi";
-import { acct, num, periodLabel, tgl } from "../../utils/format";
+import { acct, num, reportFilename, reportPeriod, tgl } from "../../utils/format";
 import { ErrorBox, Field, Loading } from "../ui";
 import AccountSelect from "../AccountSelect";
 import ExportMenu from "../ExportMenu";
+import ProvisionalNote from "./ProvisionalNote";
 
 /** Buku besar: semua transaksi satu akun s.d. bulan tutup buku, dengan saldo berjalan (repBB di rancangan original). */
-export default function GeneralLedger() {
+export default function GeneralLedger({ asOf }: { asOf?: string }) {
   const [account, setAccount] = useState("Kas Bank");
   const accounts = useApi(() => masterApi.accounts(), []);
-  const { data, loading, error, reload } = useApi(() => reportApi.generalLedger(account), [account]);
+  const { data, loading, error, reload } = useApi(() => reportApi.generalLedger(account, asOf), [account, asOf]);
 
   return (
     <>
+      <ProvisionalNote info={data?.provisional} />
       <div className="toolbar">
         <Field label="Akun" className="q">
           <AccountSelect accounts={accounts.data ?? []} value={account} byName onChange={(v) => setAccount(String(v))} />
@@ -29,9 +31,9 @@ export default function GeneralLedger() {
         {data && (
           <ExportMenu
             build={() => ({
-              filename: `buku-besar-${data.account.code}`,
+              filename: reportFilename(`buku-besar-${data.account.code}`, data),
               title: `Buku Besar ${data.account.code} ${data.account.name}`,
-              period: periodLabel(data.year, data.closedMonth),
+              period: reportPeriod(data),
               columns: [
                 { header: "Tanggal", key: "date" }, { header: "No. bukti", key: "voucherNo" }, { header: "Keterangan", key: "description" },
                 { header: "Akun lawan", key: "counterAccount" }, { header: "Debet", key: "debit", numeric: true },

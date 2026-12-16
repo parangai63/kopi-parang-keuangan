@@ -242,9 +242,17 @@ export interface NoteSection {
   body: string;
 }
 
+/** Ada hanya di laporan SEMENTARA (`?asOf=`): bulan sesudah officialClosedMonth belum ditutup. */
+export interface Provisional {
+  asOf: string;
+  officialClosedMonth: number;
+  notes: string[];
+}
+
 export interface NotesReport {
   year: number;
   closedMonth: number;
+  provisional?: Provisional | null;
   isDefault: boolean;
   variables: { key: string; label: string; value: string }[];
   sections: (NoteSection & { rendered: string })[];
@@ -320,6 +328,7 @@ export interface TaxReport {
 export interface ProfitLossReport {
   year: number;
   closedMonth: number;
+  provisional?: Provisional | null;
   opexAccounts: { code: string; name: string }[];
   extraRevenueAccounts: { code: string; name: string }[];
   months: (ProfitLoss & { month: number })[];
@@ -358,6 +367,7 @@ export interface BalanceSheet {
 export interface BalanceSheetReport {
   year: number;
   closedMonth: number;
+  provisional?: Provisional | null;
   opening: BalanceSheet;
   closing: BalanceSheet;
 }
@@ -365,6 +375,7 @@ export interface BalanceSheetReport {
 export interface CashFlowReport {
   year: number;
   closedMonth: number;
+  provisional?: Provisional | null;
   lines: Record<string, number[]>;
   months: { month: number; operating: number; investing: number; financing: number; netChange: number; opening: number; closing: number }[];
 }
@@ -372,6 +383,7 @@ export interface CashFlowReport {
 export interface EquityReport {
   year: number;
   closedMonth: number;
+  provisional?: Provisional | null;
   months: { month: number; opening: number; capitalContribution: number; netProfit: number; prive: number; closing: number }[];
 }
 
@@ -391,6 +403,7 @@ export interface TrialBalanceRow {
 export interface GeneralLedgerReport {
   year: number;
   closedMonth: number;
+  provisional?: Provisional | null;
   account: { code: string; name: string; normal: "D" | "K" };
   openingBalance: number;
   lines: { date: string; voucherNo: string; kind: JournalKind; description: string; counterAccount: string; debit: number; credit: number; balance: number }[];

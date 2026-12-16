@@ -302,6 +302,14 @@ Akun pendapatan dibaca sebagai −mutasi, akun beban sebagai +mutasi.
 - Cadangan Excel: semua data dalam format file Excel v2 (sheet, gaya, rumus, dan grafik sama; template `backend/templates/laporan-keuangan-v2.xlsx`), satu file per tahun buku, lebih dari satu tahun dibungkus `.zip`. Yang ditulis hanya kolom input (Pengaturan, Akun + rincian saldo awal, Omzet Harian, Jurnal UMUM, Aset Tetap, Pajak, keterangan Analisis Event); jurnal OTOMATIS/PENYESUAIAN tetap rumus v2, kecuali penyesuaian persediaan dari angka Parang-ops yang ditulis sebagai angka. Semua sheet laporan dihitung ulang oleh Excel saat file dibuka. Data yang tidak punya tempat di v2 (bon per karyawan, nomor nota, jurnal dibatalkan, Parang-ops, SSPD, riwayat tutup buku, pihak, event, teks CALK yang diubah, aset dibatalkan) ada di sheet `LAMPIRAN …`. Bila data melebihi baris template (jurnal, aset, event, tahun kabisat), baris disisipkan seperti Insert Rows Excel; lebih dari 40 akun ditolak (pakai JSON). File bisa dimasukkan kembali dengan `npm run seed:legacy -- file.xlsx` (sheet LAMPIRAN belum ikut terbaca). Diuji dengan `npm run check:backup`.
 - Saldo awal 3101 Ekuitas di cadangan memakai range yang melompati barisnya sendiri; rumus v2 (`SUMIFS($H$6:$H$45,…)` di H21) mencakup selnya sendiri sehingga menjadi circular reference saat dihitung ulang di Excel/Google Sheets.
 
+### 15. Laporan sementara per tanggal
+
+- Ketujuh laporan bisa dibuka untuk bulan yang belum ditutup, s.d. tanggal yang dipilih (`?asOf=YYYY-MM-DD`). Laporan resmi tetap s.d. bulan tutup buku dan tidak berubah.
+- Omzet, jurnal, dan aset dipotong s.d. tanggal itu, lalu dihitung mesin yang sama. Laporan sementara per akhir bulan = laporan resmi bulan itu bila datanya sama.
+- Tanggal harus di tahun buku yang dilihat, di bulan yang belum ditutup, dan tidak melewati hari ini.
+- Nilai stok akhir dari Parang-ops baru dipakai bila tanggalnya akhir bulan. Penyusutan bulan berjalan dihitung satu bulan penuh. Jurnal otomatis bulan berjalan ditampilkan bertanggal tanggal laporan.
+- Layar dan file ekspor selalu bertanda SEMENTARA dan memuat daftar hal yang belum lengkap di layar (omzet kosong atau belum OK, nilai stok, gaji, sewa, SSPD, cek kesehatan yang gagal).
+
 ## Alur kerja
 
 Data masuk setiap hari dari kasir dan admin, lalu owner menutup buku sekali sebulan. Laporan resmi hanya memuat bulan yang sudah ditutup.

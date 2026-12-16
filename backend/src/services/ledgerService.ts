@@ -1,8 +1,10 @@
 import { Prisma, Setting } from "@prisma/client";
 import prisma from "../prismaClient";
-import { carryForwardOpening, compute } from "../engine/engine";
+import { BULAN, carryForwardOpening, compute } from "../engine/engine";
+import { computeProvisional, Provisional } from "../engine/provisional";
 import { EngineInput, EngineResult } from "../engine/types";
-import { toISODate } from "../utils/dates";
+import { fromISODate, monthOf, toISODate, todayJakarta, yearOf } from "../utils/dates";
+import { badRequest } from "../utils/httpError";
 import { toNum, toNum0 } from "../utils/money";
 import { getActiveSettings, getFirstFiscalYear, getSettingsForYear, toEngineSettings } from "./settingsService";
 import { dailyInclude, toEngineDay } from "./dailyMapping";
@@ -119,4 +121,21 @@ export async function computeLedger(
   const settings = opts.settings ?? (await getActiveSettings(db));
   const input = await loadEngineInput(db, settings, opts.closedMonth);
   return { settings, result: compute(input) };
+}
+
+/**
+ * Untuk halaman laporan. Tanpa `asOf` = laporan resmi s.d. bulan tutup buku. Dengan `asOf` = laporan SEMENTARA
+ * per tanggal itu, hanya untuk bulan yang belum ditutup (bulan yang sudah ditutup punya laporan resmi).
+ */
+export async function computeReport(asOf?: string): Promise<{ settings: Setting; result: EngineResult; provisional: Provisional | null }> {
+  if (!asOf) return { ...(await computeLedger()), provisional: null };
+  const settings = await getActiveSettings();
+  fromISODate(asOf);
+  const today = todayJakarta();
+  if (yearOf(asOf) !== settings.fiscalYear) throw badRequest(`Tanggal harus di tahun buku ${settings.fiscalYear}.`);
+  if (asOf > today) throw badRequest("Tanggal laporan sementara tidak boleh melewati hari ini.");
+  if (monthOf(asOf) <= settings.closedMonth) {
+    throw badRequest(`${BULAN[monthOf(asOf) - 1]} ${settings.fiscalYear} sudah ditutup. Buka laporan resminya.`);
+  }
+  return { settings, ...computeProvisional(await loadEngineInput(prisma, settings), asOf, today) };
 }

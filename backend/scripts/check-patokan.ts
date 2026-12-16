@@ -3,6 +3,7 @@
 // di root repo (yang menguji prototype/engine.js).
 // Jalankan: cd backend && npm run check:patokan
 import { carryForwardOpening, compute } from "../src/engine/engine";
+import { computeProvisional } from "../src/engine/provisional";
 import type { EngineInput } from "../src/engine/types";
 import { compareWithMutasi, readExcelV2 } from "../prisma/excelData";
 
@@ -112,6 +113,25 @@ check("Saldo awal pendapatan cafe 2027", open["Pendapatan Cafe"] ?? 0, 0);
 const deprec2027 = R4.assets.reduce((a, x) => a + x.schedule.reduce((p, v) => p + v, 0), 0);
 check("Akumulasi penyusutan 31 Des 2027 = 2026 + penyusutan 2027", -R4.balanceSheet.closing.accumulatedDepreciation, -B3.accumulatedDepreciation + deprec2027);
 for (const c of R4.checks.filter((c) => c.level !== "warn")) flag(`Cek 2027: ${c.label}`, c.ok);
+
+console.log("\n== Skenario: laporan sementara per tanggal (bulan belum ditutup) ==");
+const sp: EngineInput = readExcelV2().input;
+sp.settings.closedMonth = 0;
+sp.ops = { 9: { stockValue: 5000000, purchasesTotal: 1, salesTotal: null } };
+const P30 = computeProvisional({ ...sp, ops: {} }, "2026-09-30", "2026-12-16");
+check("Per 30 Sep = laba bersih resmi", P30.result.profitLossTotal.netProfit, -54996702);
+check("Per 30 Sep = total aset resmi", P30.result.balanceSheet.closing.totalAssets, 101739014);
+check("Bulan resmi tetap 0", P30.provisional.officialClosedMonth, 0);
+const P15 = computeProvisional(sp, "2026-09-15", "2026-12-16");
+const posTo = (d: string) => R.days.filter((x) => x.date >= "2026-09-01" && x.date <= d).reduce((a, x) => a + x.calc.totalPos, 0);
+check("Per 15 Sep: omzet POS hanya s.d. tanggal 15", P15.result.months[9].totalPos, posTo("2026-09-15"));
+flag("Per 15 Sep: omzet lebih kecil dari sebulan penuh", posTo("2026-09-15") > 0 && posTo("2026-09-15") < posTo("2026-09-30"));
+check("Per 15 Sep: laba Agustus tidak berubah", P15.result.profitLoss[8].netProfit, Math.round(R.profitLoss[8].netProfit));
+const usesStock = (p: typeof P15) => p.result.autoJournal.some((j) => j.isInventoryAdjustment);
+flag("Nilai stok akhir September baru dipakai per 30 Sep", !usesStock(P15) && usesStock(computeProvisional(sp, "2026-09-30", "2026-12-16")));
+flag("Per 15 Sep: tidak ada jurnal sesudah tanggal laporan", P15.result.allJournal.every((j) => j.date <= "2026-09-15"));
+for (const p of [P15, P30]) for (const c of p.result.checks.filter((c) => c.level !== "warn")) flag(`Cek per ${p.provisional.asOf}: ${c.label}`, c.ok);
+for (const n of P15.provisional.notes) console.log(`INFO  ${n}`);
 
 console.log(fail ? `\n${fail} angka tidak cocok.` : "\nSemua angka cocok dengan Excel v2, dan skenario Parang-ops & tahun baru lolos.");
 process.exit(fail ? 1 : 0);

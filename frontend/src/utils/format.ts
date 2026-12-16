@@ -48,6 +48,14 @@ export const lastDay = (year: number, month: number) => new Date(Date.UTC(year, 
 export const periodLabel = (year: number, closedMonth: number) =>
   closedMonth ? `Periode 1 Januari – ${lastDay(year, closedMonth).slice(8)} ${BULAN[closedMonth - 1]} ${year}` : "Belum ada bulan ditutup";
 
+/** Label periode laporan, di layar dan di file ekspor. Laporan sementara selalu menyebut dirinya SEMENTARA. */
+export const reportPeriod = (r: { year: number; closedMonth: number; provisional?: { asOf: string } | null }) =>
+  r.provisional ? `SEMENTARA, 1 Januari – ${tgl(r.provisional.asOf)}, belum tutup buku` : periodLabel(r.year, r.closedMonth);
+
+/** Awalan nama file ekspor laporan sementara. */
+export const reportFilename = (name: string, r: { provisional?: { asOf: string } | null }) =>
+  r.provisional ? `sementara-${name}-per-${r.provisional.asOf}` : name;
+
 /** Input uang: buang semua selain angka. '' → null (kosong ≠ 0). */
 export const parseMoney = (v: string): number | null => {
   const s = v.replace(/[^\d]/g, "");

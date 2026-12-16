@@ -29,6 +29,7 @@ Sumber kebenaran: `docs/SPESIFIKASI.md`. Kalau kode dan spesifikasi berbeda, iku
 ```
 backend/src/engine/engine.ts     mesin hitung murni (compute, calcDay, generalLedger) — asal port prototype/engine.js;
                                  kini jurnal otomatis dibuat untuk semua bulan berdata, sama seperti sheet JURNAL Excel
+backend/src/engine/provisional.ts laporan SEMENTARA per tanggal (?asOf=), memotong data lalu memakai compute()
 backend/src/services/            business logic + Prisma + audit (ledgerService memuat DB → input mesin)
 backend/src/routes/index.ts      semua route + hak akses per peran
 backend/prisma/schema.prisma     model data; seed.ts = data dummy, seed-legacy.ts = impor file Excel v2 langsung (excelData.ts)

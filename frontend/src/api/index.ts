@@ -3,7 +3,7 @@ import { api, apiDownload, qs } from "./client";
 import type {
   Account, AssetList, AuditRow, BalanceSheetReport, CashFlowReport, ClosingPreview, DailyDay, DailyMonth,
   Dashboard, EquityReport, EventItem, EventResult, GeneralLedgerReport, JournalPage, KasirOverview, Me, NoteSection, NotesReport, OpeningDetail, Party,
-  ProfitLossReport, SalesRecapReport, Settings, TaxReport, TrialBalanceRow, UserRow,
+  ProfitLossReport, Provisional, SalesRecapReport, Settings, TaxReport, TrialBalanceRow, UserRow,
 } from "../types";
 
 type Id = { id: number };
@@ -116,18 +116,20 @@ export const masterApi = {
   removeEvent: (id: number) => api<RemoveResult>(`/events/${id}`, { method: "DELETE" }),
 };
 
+// `asOf` (YYYY-MM-DD) = laporan sementara per tanggal; tanpa itu laporan resmi s.d. bulan tutup buku.
 export const reportApi = {
   dashboard: () => api<Dashboard>("/reports/dashboard"),
-  profitLoss: () => api<ProfitLossReport>("/reports/profit-loss"),
-  balanceSheet: () => api<BalanceSheetReport>("/reports/balance-sheet"),
-  cashFlow: () => api<CashFlowReport>("/reports/cash-flow"),
-  equity: () => api<EquityReport>("/reports/equity-changes"),
-  trialBalance: () => api<{ year: number; closedMonth: number; rows: TrialBalanceRow[] }>("/reports/trial-balance"),
-  generalLedger: (account: string) => api<GeneralLedgerReport>(`/reports/general-ledger${qs({ account })}`),
+  profitLoss: (asOf?: string) => api<ProfitLossReport>(`/reports/profit-loss${qs({ asOf })}`),
+  balanceSheet: (asOf?: string) => api<BalanceSheetReport>(`/reports/balance-sheet${qs({ asOf })}`),
+  cashFlow: (asOf?: string) => api<CashFlowReport>(`/reports/cash-flow${qs({ asOf })}`),
+  equity: (asOf?: string) => api<EquityReport>(`/reports/equity-changes${qs({ asOf })}`),
+  trialBalance: (asOf?: string) =>
+    api<{ year: number; closedMonth: number; provisional?: Provisional | null; rows: TrialBalanceRow[] }>(`/reports/trial-balance${qs({ asOf })}`),
+  generalLedger: (account: string, asOf?: string) => api<GeneralLedgerReport>(`/reports/general-ledger${qs({ account, asOf })}`),
   events: () => api<{ year: number; closedMonth: number; events: EventResult[] }>("/reports/events"),
   salesRecap: () => api<SalesRecapReport>("/reports/sales-recap"),
   tax: () => api<TaxReport>("/reports/tax"),
-  notes: () => api<NotesReport>("/reports/notes"),
+  notes: (asOf?: string) => api<NotesReport>(`/reports/notes${qs({ asOf })}`),
   saveNotes: (sections: NoteSection[] | null) => api<NotesReport>("/reports/notes", { method: "PUT", body: { sections } }),
 };
 
