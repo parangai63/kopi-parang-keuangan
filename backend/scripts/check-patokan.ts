@@ -131,6 +131,9 @@ const usesStock = (p: typeof P15) => p.result.autoJournal.some((j) => j.isInvent
 flag("Nilai stok akhir September baru dipakai per 30 Sep", !usesStock(P15) && usesStock(computeProvisional(sp, "2026-09-30", "2026-12-16")));
 flag("Per 15 Sep: tidak ada jurnal sesudah tanggal laporan", P15.result.allJournal.every((j) => j.date <= "2026-09-15"));
 for (const p of [P15, P30]) for (const c of p.result.checks.filter((c) => c.level !== "warn")) flag(`Cek per ${p.provisional.asOf}: ${c.label}`, c.ok);
+const zeroCash = { ...sp, accounts: sp.accounts.map((a) => (a.cashCategory === "KAS" ? { ...a, openingBalance: 0 } : a)) };
+const warnsCash = (p: typeof P15) => p.provisional.notes.some((n) => n.startsWith("Saldo awal kas"));
+flag("Saldo awal kas Rp 0 diingatkan, saldo terisi tidak", warnsCash(computeProvisional(zeroCash, "2026-09-15", "2026-12-16")) && !warnsCash(P15));
 for (const n of P15.provisional.notes) console.log(`INFO  ${n}`);
 
 console.log(fail ? `\n${fail} angka tidak cocok.` : "\nSemua angka cocok dengan Excel v2, dan skenario Parang-ops & tahun baru lolos.");

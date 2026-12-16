@@ -1,15 +1,26 @@
+import { useState } from "react";
 import { reportApi } from "../api";
+import { useAuth } from "../context/AuthContext";
 import { useApi } from "../utils/useApi";
-import { acct, BULAN, jt, num, pct, periodLabel, rp, tgl } from "../utils/format";
+import { acct, BULAN, jt, num, pct, periodLabel, provisionalRange, rp, tgl } from "../utils/format";
 import { CheckList, ErrorBox, Kpi, Loading, PageHeader, Panel } from "../components/ui";
 import MonthlyChart from "../components/MonthlyChart";
+import PeriodToggle from "../components/reports/PeriodToggle";
+import ProvisionalNote from "../components/reports/ProvisionalNote";
 import type { PageId } from "../types/navigation";
 
 /** Ringkasan keuangan — susunan sama dengan vDash() di rancangan original. */
 export default function DashboardPage({ onNavigate }: { onNavigate: (p: PageId) => void }) {
-  const { data: d, loading, error, reload } = useApi(() => reportApi.dashboard(), []);
-  if (loading) return <><PageHeader title="Ringkasan keuangan" /><Loading /></>;
-  if (error || !d) return <><PageHeader title="Ringkasan keuangan" /><ErrorBox message={error ?? "Gagal memuat."} onRetry={reload} /></>;
+  const { user } = useAuth();
+  const closed = user?.closedMonth ?? 0;
+  const range = provisionalRange(user?.fiscalYear ?? 0, closed);
+  const [picked, setPicked] = useState<boolean | null>(null);
+  // Sama dengan menu Laporan: belum ada bulan ditutup = langsung tampilkan yang sementara.
+  const asOf = range.available && (picked ?? closed === 0) ? range.max : undefined;
+  const { data: d, loading, error, reload } = useApi(() => reportApi.dashboard(asOf), [asOf]);
+  const toggle = range.available && <div className="toolbar"><PeriodToggle provisional={!!asOf} onChange={setPicked} /></div>;
+  if (loading) return <><PageHeader title="Ringkasan keuangan" />{toggle}<Loading /></>;
+  if (error || !d) return <><PageHeader title="Ringkasan keuangan" />{toggle}<ErrorBox message={error ?? "Gagal memuat."} onRetry={reload} /></>;
 
   const T = d.total;
   const B = d.closedMonth;
@@ -22,16 +33,22 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (p: PageId) 
   const foodCost = share(T.cogs, T.netRevenue);
   const primeCost = share(T.cogs + payroll, T.netRevenue);
   const cash = d.cash.onHand + d.cash.bank + d.cash.petty;
+  // Sementara tanpa tutup buku: bulan sebelum aplikasi dipakai (belum ada pendapatan/laba rugi) tidak ditampilkan.
+  const firstUsed = d.monthly.findIndex((m) => m.netRevenue || m.netProfit);
+  const monthly = d.provisional && !closed ? d.monthly.slice(Math.max(0, firstUsed)) : d.monthly;
+  const mark = (month: number) => (d.provisional && month > closed ? "*" : "");
 
   return (
     <>
-      <PageHeader title="Ringkasan keuangan" subtitle={periodLabel(d.year, B)} />
+      <PageHeader title="Ringkasan keuangan" subtitle={d.provisional ? `Sementara, data s.d. ${tgl(d.provisional.asOf)}` : periodLabel(d.year, B)} />
+      {toggle}
+      <ProvisionalNote info={d.provisional} />
       {!B ? (
         <Panel><p className="note">Belum ada bulan yang ditutup.</p></Panel>
       ) : (
         <div className="grid">
           <div className="kpis">
-            <Kpi label="Pendapatan bersih" value={rp(T.netRevenue)} sub={`rata-rata ${jt(T.netRevenue / B)} / bulan`} />
+            <Kpi label="Pendapatan bersih" value={rp(T.netRevenue)} sub={d.provisional ? `s.d. ${tgl(d.provisional.asOf)}` : `rata-rata ${jt(T.netRevenue / B)} / bulan`} />
             <Kpi label="Laba kotor" value={rp(T.grossProfit)} sub={`margin ${pct(gm)}`} />
             <Kpi label="Laba bersih" value={rp(T.netProfit)} sub={`margin ${pct(nm)} · target ≥ ${pct(d.limits.netMargin, 0)}`} tone={T.netProfit < 0 ? "neg" : "pos"} />
             <Kpi label="Omzet bersih / hari" value={rp(d.netRevenuePerOpenDay)} sub="rata-rata hari buka" />
@@ -42,11 +59,11 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (p: PageId) 
           </div>
 
           <div className="two">
-            <Panel title="Kinerja bulanan" hint="Pendapatan bersih dan laba bersih per bulan yang sudah ditutup." className="chart">
-              <MonthlyChart data={d.monthly} />
+            <Panel title="Kinerja bulanan" hint={d.provisional ? "Pendapatan bersih dan laba bersih per bulan, termasuk yang belum tutup buku." : "Pendapatan bersih dan laba bersih per bulan yang sudah ditutup."} className="chart">
+              <MonthlyChart data={monthly} />
             </Panel>
             <div className="grid">
-              <Panel title="Struktur biaya" hint={`Persen dari pendapatan bersih s.d. ${BULAN[B - 1]}. Garis tipis = batas di Pengaturan.`}>
+              <Panel title="Struktur biaya" hint={`Persen dari pendapatan bersih s.d. ${d.provisional ? tgl(d.provisional.asOf) : BULAN[B - 1]}. Garis tipis = batas di Pengaturan.`}>
                 <div className="costs">
                   {d.costStructure.map((c) => {
                     const p = T.netRevenue ? c.amount / T.netRevenue : 0;
@@ -89,12 +106,12 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (p: PageId) 
                   </tr>
                 </thead>
                 <tbody>
-                  {d.monthly.map((m) => {
+                  {monthly.map((m) => {
                     const fc = share(m.cogs, m.netRevenue);
                     const pr = share(m.payroll, m.netRevenue);
                     return (
                       <tr key={m.month}>
-                        <td>{BULAN[m.month - 1]}</td>
+                        <td>{BULAN[m.month - 1]}{mark(m.month)}</td>
                         <td className="r">{num(m.netRevenue)}</td>
                         <td className="r">{num(m.grossProfit)}</td>
                         <td className={`r ${m.netProfit < 0 ? "neg" : "pos"}`}>{acct(m.netProfit)}</td>

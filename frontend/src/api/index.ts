@@ -118,7 +118,7 @@ export const masterApi = {
 
 // `asOf` (YYYY-MM-DD) = laporan sementara per tanggal; tanpa itu laporan resmi s.d. bulan tutup buku.
 export const reportApi = {
-  dashboard: () => api<Dashboard>("/reports/dashboard"),
+  dashboard: (asOf?: string) => api<Dashboard>(`/reports/dashboard${qs({ asOf })}`),
   profitLoss: (asOf?: string) => api<ProfitLossReport>(`/reports/profit-loss${qs({ asOf })}`),
   balanceSheet: (asOf?: string) => api<BalanceSheetReport>(`/reports/balance-sheet${qs({ asOf })}`),
   cashFlow: (asOf?: string) => api<CashFlowReport>(`/reports/cash-flow${qs({ asOf })}`),

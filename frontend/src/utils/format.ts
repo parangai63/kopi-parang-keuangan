@@ -63,3 +63,11 @@ export const parseMoney = (v: string): number | null => {
 };
 
 export const todayJakarta = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
+
+/** Rentang tanggal laporan sementara: bulan pertama yang belum ditutup s.d. hari ini (tahun lama: 31 Desember). null = tidak ada. */
+export const provisionalRange = (year: number, closedMonth: number) => {
+  const today = todayJakarta();
+  const max = today < `${year}-12-31` ? today : `${year}-12-31`;
+  const min = `${year}-${String(closedMonth + 1).padStart(2, "0")}-01`;
+  return { min, max, available: closedMonth < 12 && min <= max };
+};

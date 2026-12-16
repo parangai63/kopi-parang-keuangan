@@ -1,5 +1,12 @@
 # Perubahan
 
+## 17 Desember 2026: Ringkasan menampilkan angka sementara
+
+- Halaman Ringkasan punya pilihan **Resmi** dan **Sementara** seperti menu Laporan. Bila belum ada bulan ditutup,
+  langsung tampil angka s.d. hari ini bertanda SEMENTARA, bukan lagi "Belum ada bulan yang ditutup".
+- Peringatan baru di semua laporan sementara: saldo awal kas dan bank masih Rp 0.
+- `engine.ts` dan database tidak berubah.
+
 ## 16 Desember 2026: laporan sementara sebelum tutup buku
 
 - Menu Laporan punya pilihan **Resmi** dan **Sementara**. Sementara = data s.d. tanggal yang dipilih di bulan yang belum

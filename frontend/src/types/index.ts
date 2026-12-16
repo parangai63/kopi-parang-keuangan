@@ -261,6 +261,7 @@ export interface NotesReport {
 export interface Dashboard {
   year: number;
   closedMonth: number;
+  provisional?: Provisional | null;
   total: ProfitLoss;
   monthly: { month: number; netRevenue: number; grossProfit: number; netProfit: number; cogs: number; payroll: number; cashClosing: number }[];
   cash: { onHand: number; bank: number; petty: number };

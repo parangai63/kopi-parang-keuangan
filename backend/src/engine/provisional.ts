@@ -77,6 +77,11 @@ function buildNotes(input: EngineInput, R: EngineResult, official: number, asOf:
   const noStock = active.filter((x) => input.ops[x]?.stockValue == null);
   if (noStock.length) notes.push(`HPP ${names(noStock)} masih sebesar pembelian, karena nilai stok akhir bulan belum ada.`);
 
+  const openingCash = input.accounts.filter((a) => a.cashCategory === "KAS");
+  if (active.length && openingCash.every((a) => !a.openingBalance)) {
+    notes.push("Saldo awal kas dan bank masih Rp 0, jadi saldo kas belum tentu sama dengan uang sebenarnya.");
+  }
+
   for (const [account, label] of [[ACC.GAJI, "Gaji"], [ACC.SEWA, "Sewa"]]) {
     const missing = active.filter((x) => !R.profitLoss[x].opex[account]);
     if (missing.length) notes.push(`${label} ${names(missing)} belum dicatat.`);

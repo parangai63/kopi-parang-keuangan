@@ -25,16 +25,18 @@ function limitsOf(s: ReturnType<typeof serializeSettings>) {
   };
 }
 
-export async function getDashboard(_req: Request, res: Response) {
-  const { settings, result: R } = await computeLedger();
+export async function getDashboard(req: Request, res: Response) {
+  const { settings, result: R, provisional } = await computeReport(asOfOf(req));
   const s = serializeSettings(settings);
   const T = R.profitLossTotal;
   const op = (name: string) => T.opex[name] ?? 0;
   const known = op("Beban Gaji") + op("Biaya Sewa Tempat") + op("Biaya Marketing & Promosi") + op("Biaya Tagihan Bulanan");
-  const running = R.closedMonth < 12 ? R.months[R.closedMonth + 1] : null;
+  // Laporan sementara sudah memuat bulan berjalan (hari yang perlu dicek ada di catatannya).
+  const running = !provisional && R.closedMonth < 12 ? R.months[R.closedMonth + 1] : null;
   res.json({
     year: R.year,
     closedMonth: R.closedMonth,
+    provisional,
     total: T,
     monthly: range(R.closedMonth).map((m) => ({
       month: m,

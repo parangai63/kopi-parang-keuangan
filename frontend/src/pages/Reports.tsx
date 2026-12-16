@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { reportApi } from "../api";
-import { BULAN, lastDay, periodLabel, reportFilename, reportPeriod, tgl, todayJakarta } from "../utils/format";
+import { BULAN, lastDay, periodLabel, reportFilename, provisionalRange, reportPeriod, tgl } from "../utils/format";
 import { Field, PageHeader } from "../components/ui";
 import ExportMenu from "../components/ExportMenu";
 import { toExport } from "../components/reports/ReportTable";
+import PeriodToggle from "../components/reports/PeriodToggle";
 import Calk, { calkExport } from "../components/reports/Calk";
 import type { ExportBundle } from "../utils/exportTable";
 import { Built, monthCols, Statement } from "../components/reports/Statement";
@@ -69,11 +70,7 @@ export default function ReportsPage() {
   const { user } = useAuth();
   const closed = user?.closedMonth ?? 0;
   const year = user?.fiscalYear ?? 0;
-  // Laporan sementara: dari tanggal 1 bulan pertama yang belum ditutup s.d. hari ini (tahun lama: 31 Desember).
-  const today = todayJakarta();
-  const max = today < `${year}-12-31` ? today : `${year}-12-31`;
-  const min = `${year}-${String(closed + 1).padStart(2, "0")}-01`;
-  const canProvisional = closed < 12 && min <= max;
+  const { min, max, available: canProvisional } = provisionalRange(year, closed);
   const [picked, setPicked] = useState<boolean | null>(null);
   const [date, setDate] = useState(max);
   // Belum ada bulan ditutup: laporan resmi masih kosong, jadi langsung tampilkan yang sementara.
@@ -89,10 +86,7 @@ export default function ReportsPage() {
       />
       {canProvisional && (
         <div className="toolbar">
-          <div className="seg" role="group" aria-label="Jenis laporan">
-            <button aria-pressed={!provisional} onClick={() => setPicked(false)}>Resmi</button>
-            <button aria-pressed={provisional} onClick={() => setPicked(true)}>Sementara</button>
-          </div>
+          <PeriodToggle provisional={provisional} onChange={setPicked} />
           {provisional && (
             <Field label="Data sampai tanggal">
               <input type="date" min={min} max={max} value={date} onChange={(e) => setDate(e.target.value)} style={{ maxWidth: 200 }} />

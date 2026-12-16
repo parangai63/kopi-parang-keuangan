@@ -273,7 +273,7 @@ Akun pendapatan dibaca sebagai −mutasi, akun beban sebagai +mutasi.
 - Hari buka = jumlah hari dengan total\_pos > 0. Rata-rata per hari = omzet bersih ÷ hari buka. Avg ticket = omzet bersih ÷ jumlah transaksi.
 - Pencapaian target = omzet bersih ÷ target; pertumbuhan = omzet bersih bulan ini ÷ bulan lalu − 1.
 - Hari perlu dicek = jumlah hari buka yang statusnya bukan "OK".
-- Dashboard memakai angka Laba Rugi dan Rekap Omzet s.d. closed\_month. Struktur biaya: HPP, gaji, sewa, marketing, tagihan bulanan, beban lainnya, sisa laba.
+- Dashboard memakai angka Laba Rugi dan Rekap Omzet s.d. closed\_month, atau s.d. hari ini bila dibuka di pilihan Sementara (Logika 15). Struktur biaya: HPP, gaji, sewa, marketing, tagihan bulanan, beban lainnya, sisa laba.
 - Cek kesehatan data (tampil hijau/merah): neraca seimbang, neraca saldo seimbang, kas di arus kas = kas di neraca, ekuitas di perubahan ekuitas = ekuitas di neraca, daftar aset tetap = saldo akun Peralatan dan Akumulasi Penyusutan.
 - Peringatan (tampil kuning, seperti sheet DASHBOARD Excel v2): jumlah hari omzet yang belum direalisasi atau perlu dicek, aset tetap sebelum tahun buku belum diinventarisasi, estimasi PBJT kurang bayar s.d. bulan tutup buku.
 
@@ -304,11 +304,11 @@ Akun pendapatan dibaca sebagai −mutasi, akun beban sebagai +mutasi.
 
 ### 15. Laporan sementara per tanggal
 
-- Ketujuh laporan bisa dibuka untuk bulan yang belum ditutup, s.d. tanggal yang dipilih (`?asOf=YYYY-MM-DD`). Laporan resmi tetap s.d. bulan tutup buku dan tidak berubah.
+- Ketujuh laporan dan dashboard (selalu per hari ini) bisa dibuka untuk bulan yang belum ditutup, s.d. tanggal yang dipilih (`?asOf=YYYY-MM-DD`). Laporan resmi tetap s.d. bulan tutup buku dan tidak berubah.
 - Omzet, jurnal, dan aset dipotong s.d. tanggal itu, lalu dihitung mesin yang sama. Laporan sementara per akhir bulan = laporan resmi bulan itu bila datanya sama.
 - Tanggal harus di tahun buku yang dilihat, di bulan yang belum ditutup, dan tidak melewati hari ini.
 - Nilai stok akhir dari Parang-ops baru dipakai bila tanggalnya akhir bulan. Penyusutan bulan berjalan dihitung satu bulan penuh. Jurnal otomatis bulan berjalan ditampilkan bertanggal tanggal laporan.
-- Layar dan file ekspor selalu bertanda SEMENTARA dan memuat daftar hal yang belum lengkap di layar (omzet kosong atau belum OK, nilai stok, gaji, sewa, SSPD, cek kesehatan yang gagal).
+- Layar dan file ekspor selalu bertanda SEMENTARA dan memuat daftar hal yang belum lengkap di layar (omzet kosong atau belum OK, nilai stok, saldo awal kas Rp 0, gaji, sewa, SSPD, cek kesehatan yang gagal).
 
 ## Alur kerja
 
