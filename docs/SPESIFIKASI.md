@@ -250,6 +250,7 @@ Akun pendapatan dibaca sebagai −mutasi, akun beban sebagai +mutasi.
 - Penyusutan per bulan = round(harga perolehan ÷ (masa manfaat × 12)).
 - Dibebankan di bulan m jika m ≤ closed\_month dan mulai susut ≤ tanggal 1 bulan m < mulai susut + masa manfaat × 12 bulan.
 - Akumulasi s.d. tutup buku = akumulasi awal tahun + Σ penyusutan; nilai buku = harga perolehan − akumulasi.
+- Alat lama (diperoleh sebelum tahun buku pertama) dicatat di Aset Tetap dengan tanggal dan harga beli aslinya, tanpa jurnal. Akumulasi awal tahun = penyusutan per bulan × jumlah bulan sebelum 1 Januari (paling banyak masa manfaat). Saldo awal Peralatan dan Akumulasi Penyusutan diisi otomatis dari daftar ini. Hanya bisa ditambah, diubah, atau dibatalkan di tahun buku pertama selama belum ada bulan yang ditutup; saldo awal yang diketik manual tidak ditimpa.
 - Cek: total harga perolehan = saldo akun Peralatan, total akumulasi = saldo akun Akumulasi Penyusutan.
 
 ### 9. Pajak (PBJT)

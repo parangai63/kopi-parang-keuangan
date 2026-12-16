@@ -114,6 +114,25 @@ const deprec2027 = R4.assets.reduce((a, x) => a + x.schedule.reduce((p, v) => p 
 check("Akumulasi penyusutan 31 Des 2027 = 2026 + penyusutan 2027", -R4.balanceSheet.closing.accumulatedDepreciation, -B3.accumulatedDepreciation + deprec2027);
 for (const c of R4.checks.filter((c) => c.level !== "warn")) flag(`Cek 2027: ${c.label}`, c.ok);
 
+console.log("\n== Skenario: alat lama (dibeli sebelum 2026) lewat saldo awal ==");
+const old = readExcelV2().input;
+old.assets.push(
+  { name: "Mesin kopi", acquiredOn: "2024-03-10", cost: 48000000, usefulLifeYears: 4 }, // Apr 2024–Des 2025 = 21 bulan
+  { name: "Kulkas tua", acquiredOn: "2018-05-01", cost: 6000000, usefulLifeYears: 5 }, // sudah habis disusutkan
+);
+for (const a of old.accounts) {
+  if (a.name === "Peralatan") a.openingBalance = 54000000;
+  if (a.name === "Akumulasi Penyusutan Peralatan") a.openingBalance = 21000000 + 6000000;
+}
+const RO = compute(old);
+const asset = (n: string) => RO.assets.find((a) => a.name === n)!;
+check("Mesin kopi: akumulasi s.d. 31 Des 2025", asset("Mesin kopi").priorAccumulated, 21000000);
+check("Mesin kopi: nilai buku 30 Sep 2026", asset("Mesin kopi").bookValue, 18000000);
+check("Kulkas tua: nilai buku", asset("Kulkas tua").bookValue, 0);
+check("Laba bersih turun sebesar penyusutan mesin Jan–Sep", RO.profitLossTotal.netProfit, -54996702 - 9000000);
+check("Total aset naik sebesar nilai buku", RO.balanceSheet.closing.totalAssets, 101739014 + 18000000);
+for (const c of RO.checks.filter((c) => c.level !== "warn" || c.label.startsWith("Saldo awal aset"))) flag(`Cek alat lama: ${c.label}`, c.ok);
+
 console.log("\n== Skenario: laporan sementara per tanggal (bulan belum ditutup) ==");
 const sp: EngineInput = readExcelV2().input;
 sp.settings.closedMonth = 0;

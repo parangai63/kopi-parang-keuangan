@@ -5,6 +5,8 @@ import { SessionUser } from "../middleware/auth";
 import { badRequest } from "../utils/httpError";
 import { BULAN } from "../engine/engine";
 import { computeReport } from "./ledgerService";
+import { getFirstFiscalYear } from "./settingsService";
+import { yearOf } from "../utils/dates";
 import { logAudit } from "./auditService";
 
 export interface NoteSection {
@@ -47,8 +49,7 @@ export const DEFAULT_SECTIONS: NoteSection[] = [
   {
     title: "ASET TETAP",
     body:
-      "Harga perolehan Rp {aset_harga}, akumulasi penyusutan Rp {aset_akumulasi}. " +
-      "Aset yang dimiliki sebelum {tahun} belum diinventarisasi sehingga belum tercermin di laporan ini.",
+      "Harga perolehan Rp {aset_harga}, akumulasi penyusutan Rp {aset_akumulasi}.{catatan_aset_lama}",
   },
   {
     title: "KEWAJIBAN PAJAK",
@@ -73,6 +74,7 @@ async function noteVariables(asOf?: string) {
   const { settings, result: R, provisional } = await computeReport(asOf);
   const B = R.balanceSheet.closing;
   const BLN = R.closedMonth;
+  const firstYear = await getFirstFiscalYear();
   const lastDay = asOf ? Number(asOf.slice(8)) : BLN ? new Date(Date.UTC(R.year, BLN, 0)).getUTCDate() : 0;
   let pbjtUnderpaid = 0;
   for (let m = 1; m <= BLN; m++) pbjtUnderpaid += R.tax[m].underpaid;
@@ -95,6 +97,12 @@ async function noteVariables(asOf?: string) {
     { key: "piutang_lain", label: "Piutang lain-lain", value: rupiah(B.otherReceivables) },
     { key: "aset_harga", label: "Harga perolehan aset tetap", value: rupiah(B.equipment) },
     { key: "aset_akumulasi", label: "Akumulasi penyusutan", value: rupiah(-B.accumulatedDepreciation) },
+    {
+      key: "catatan_aset_lama", label: "Kalimat otomatis bila alat lama belum dicatat",
+      value: R.assets.some((a) => yearOf(a.acquiredOn) < firstYear)
+        ? ""
+        : ` Aset yang dimiliki sebelum ${firstYear} belum diinventarisasi sehingga belum tercermin di laporan ini.`,
+    },
     { key: "aset_nilai_buku", label: "Nilai buku aset tetap", value: rupiah(B.nonCurrentAssets) },
     { key: "pbjt_kurang_bayar", label: "Estimasi PBJT kurang bayar s.d. tutup buku", value: rupiah(pbjtUnderpaid) },
     { key: "modal_awal", label: "Modal pemilik awal tahun", value: rupiah(B.ownerCapital) },

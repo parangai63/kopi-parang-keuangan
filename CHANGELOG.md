@@ -1,5 +1,12 @@
 # Perubahan
 
+## 17 Desember 2026: alat yang dibeli sebelum tahun buku pertama
+
+- Menu Aset Tetap menerima alat lama dengan tanggal beli aslinya. Saldo awal Peralatan dan Akumulasi Penyusutan terisi
+  otomatis, dan penyusutan berjalan sejak Januari tahun buku pertama. Hanya selama belum ada bulan yang ditutup.
+- CALK tidak lagi menyebut aset lama belum diinventarisasi bila sudah ada di daftar.
+- `engine.ts` dan struktur database tidak berubah.
+
 ## 17 Desember 2026: tombol cepat di Jurnal
 
 - Tombol **Pindah kas**, **Prive**, **Setoran modal**, dan **Bayar gaji** di menu Jurnal: cukup isi nominal dan pilih

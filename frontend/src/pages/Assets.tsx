@@ -17,6 +17,9 @@ export default function AssetsPage() {
   const [showSchedule, setShowSchedule] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  /** Dibeli sebelum tahun buku pertama: masuk lewat saldo awal, bukan jurnal. */
+  const isPrior = (acquiredOn: string) => !!data && /^\d{4}-/.test(acquiredOn) && Number(acquiredOn.slice(0, 4)) < data.firstYear;
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!form) return;
@@ -28,7 +31,9 @@ export default function AssetsPage() {
         toast(`Aset "${form.name}" diperbarui.`);
       } else {
         await assetApi.create(body);
-        toast(`Aset "${form.name}" tersimpan. Ingat jurnal pembeliannya (Dr Peralatan).`);
+        toast(isPrior(form.acquiredOn)
+          ? `Alat lama "${form.name}" tersimpan. Saldo awal Peralatan dan Akumulasi Penyusutan ikut diperbarui.`
+          : `Aset "${form.name}" tersimpan. Ingat jurnal pembeliannya (Dr Peralatan).`);
       }
       setForm(null);
       reload();
@@ -57,7 +62,7 @@ export default function AssetsPage() {
   const okAkum = data.totals.accumulated === data.ledgerCheck.accumulatedBalance;
   const isOwner = user?.role === "OWNER";
   // Aset hanya bisa diubah/dibatalkan bila diperoleh di bulan yang belum ditutup.
-  const editable = (acquiredOn: string) => Number(acquiredOn.slice(0, 4)) === data.year && Number(acquiredOn.slice(5, 7)) > data.closedMonth;
+  const editable = (acquiredOn: string) => isPrior(acquiredOn) ? data.year === data.firstYear && data.closedMonth === 0 : Number(acquiredOn.slice(0, 4)) === data.year && Number(acquiredOn.slice(5, 7)) > data.closedMonth;
   const months = BLN3.map((label, i) => ({ label, m: i + 1 }));
 
   return (
@@ -92,7 +97,7 @@ export default function AssetsPage() {
         }
       />
       {form && (
-        <Panel title={form.id ? "Ubah aset" : "Aset baru"} hint="Untuk pembelian peralatan ≥ Rp1 juta. Tanggal perolehan harus di bulan yang belum ditutup." className="mb-4">
+        <Panel title={form.id ? "Ubah aset" : "Aset baru"} hint={`Untuk peralatan ≥ Rp1 juta. Alat yang dibeli sebelum ${data.firstYear} juga dicatat di sini dengan tanggal beli aslinya.`} className="mb-4">
           <form className="f" onSubmit={submit}>
             <fieldset>
               <Field label="Nama aset"><input autoComplete="off" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
@@ -102,6 +107,12 @@ export default function AssetsPage() {
                 <input type="number" min={1} max={50} value={form.usefulLifeYears} onChange={(e) => setForm({ ...form, usefulLifeYears: Number(e.target.value) })} />
               </Field>
             </fieldset>
+            {isPrior(form.acquiredOn) && (
+              <p className="note">
+                Alat lama: jangan dibuatkan jurnal. Saldo awal Peralatan dan Akumulasi Penyusutan terisi otomatis, dan penyusutannya
+                dihitung sejak Januari {data.firstYear} sampai masa manfaatnya habis.
+              </p>
+            )}
             {form.cost != null && form.cost > 0 && form.cost < 1_000_000 && (
               <p className="note warn-text">
                 Harga di bawah Rp1 juta. Sesuai kebijakan di Excel, barang seperti ini sebaiknya langsung dibebankan lewat Jurnal

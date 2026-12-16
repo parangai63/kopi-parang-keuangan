@@ -73,5 +73,3 @@ Total aset 101.739.014 · Liabilitas 74.619.781 · Ekuitas 27.119.233 · Omzet b
 
 - 2FA (TOTP) untuk owner/admin: server dan layar login sudah mendukung, tapi belum ada layar untuk mengaktifkannya.
 - Hapus kolom `users.pin_hash` (sisa login PIN) setelah semua server memakai versi username + password.
-- Akumulasi penyusutan awal tahun untuk aset sebelum 2026 (perlu kolom baru di `fixed_assets` + saldo awal
-  Peralatan/Akumulasi; menunggu inventarisasi owner).

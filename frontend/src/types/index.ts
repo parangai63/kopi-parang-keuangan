@@ -433,6 +433,8 @@ export interface AssetSchedule {
 export interface AssetList {
   closedMonth: number;
   year: number;
+  /** tahun buku pertama; aset yang dibeli sebelumnya masuk lewat saldo awal */
+  firstYear: number;
   assets: AssetSchedule[];
   totals: { cost: number; accumulated: number; bookValue: number };
   ledgerCheck: { equipmentBalance: number; accumulatedBalance: number };

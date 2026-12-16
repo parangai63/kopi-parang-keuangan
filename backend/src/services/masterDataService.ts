@@ -39,7 +39,7 @@ export async function listAccounts() {
  * Saldo awal hanya diinput untuk tahun buku pertama. Saldo itu terbawa ke tahun-tahun berikutnya, jadi
  * tidak boleh diubah lagi bila tahun berikutnya sudah punya bulan yang ditutup.
  */
-async function assertOpeningEditable() {
+export async function assertOpeningEditable() {
   const s = await getActiveSettings();
   const firstYear = await getFirstFiscalYear();
   if (s.fiscalYear !== firstYear) {
