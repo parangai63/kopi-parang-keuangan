@@ -58,7 +58,7 @@ export default function ReconcileCard({ account, date, onSaved, onStale }: {
         </div>
         {book.lastDaySales > 0 && <p className="note">Termasuk {rp(book.lastDaySales)} dari omzet {tgl(date)}. Uangnya mungkin baru masuk esok hari.</p>}
         {book.pendingSales > 0 && <p className="note">Belum termasuk omzet {rp(book.pendingSales)} yang setoran atau settlement-nya belum diisi.</p>}
-        <Field label="Saldo sebenarnya (Rp)"><MoneyInput value={actual} onChange={setActual} /></Field>
+        <Field label="Saldo sebenarnya (Rp)"><MoneyInput value={actual} onChange={(v) => { setActual(v); setErr(""); }} /></Field>
         {diff != null && (
           <p className={diff === 0 ? "pos" : "neg"} role="status" style={{ margin: 0, fontWeight: 650 }}>
             {diff === 0 ? "Cocok" : `Selisih ${rp(Math.abs(diff))}: uang sebenarnya ${diff > 0 ? "lebih banyak" : "lebih sedikit"}`}
@@ -66,7 +66,7 @@ export default function ReconcileCard({ account, date, onSaved, onStale }: {
         )}
         {!!diff && (
           <Field label="Penjelasan selisih">
-            <input autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} placeholder="mis. biaya admin bank belum dicatat" />
+            <input autoComplete="off" value={note} onChange={(e) => { setNote(e.target.value); setErr(""); }} placeholder="mis. biaya admin bank belum dicatat" />
           </Field>
         )}
         {err && <div role="alert" className="err">{err}</div>}
