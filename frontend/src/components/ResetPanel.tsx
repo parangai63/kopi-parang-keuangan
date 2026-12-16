@@ -1,11 +1,10 @@
 import { useState } from "react";
-import { resetApi, ResetCounts } from "../api";
+import { resetApi, ResetPreview as Preview } from "../api";
 import { useToast } from "../context/ToastContext";
-import { BULAN, num } from "../utils/format";
+import { BULAN, num, todayJakarta } from "../utils/format";
 import PasswordInput from "./PasswordInput";
+import Select from "./Select";
 import { ErrorBox, Field, Loading, Panel } from "./ui";
-
-type Preview = ResetCounts & { empty: boolean };
 
 function items(c: Preview): string[] {
   const rows: [string, number][] = [
@@ -54,6 +53,7 @@ export default function ResetPanel() {
   const backedUp = saved.excel || saved.json;
   const [confirm, setConfirm] = useState("");
   const [password, setPassword] = useState("");
+  const [startYear, setStartYear] = useState(0);
   const [busy, setBusy] = useState(false);
   const [downloading, setDownloading] = useState<Format | null>(null);
 
@@ -61,7 +61,10 @@ export default function ResetPanel() {
     setLoading(true);
     setError("");
     try {
-      setP(await resetApi.preview());
+      const r = await resetApi.preview();
+      setP(r);
+      // Bawaan: tahun terbaru yang boleh dipilih, karena reset dipakai untuk mulai dengan data asli.
+      setStartYear(r.startYears[r.startYears.length - 1]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal memuat pratinjau.");
     } finally {
@@ -98,7 +101,7 @@ export default function ResetPanel() {
   async function run() {
     setBusy(true);
     try {
-      await resetApi.run({ confirm, password });
+      await resetApi.run({ confirm, password, startYear });
       toast("Semua data sudah dikosongkan. Halaman dimuat ulang…");
       // Bulan tutup buku, tahun buku, dan cache semua halaman berubah: muat ulang aplikasi.
       setTimeout(() => window.location.reload(), 1200);
@@ -108,7 +111,11 @@ export default function ResetPanel() {
     }
   }
 
-  const canRun = !!p && !p.empty && backedUp && confirm === "RESET" && !!password && !busy;
+  const today = todayJakarta();
+  const currentYear = Number(today.slice(0, 4));
+  // Data sudah kosong: yang tersisa hanya memindahkan tahun mulai.
+  const nothingToDo = !!p && p.empty && p.startYears.length < 2;
+  const canRun = !!p && !(p.empty && startYear === p.firstYear) && backedUp && confirm === "RESET" && !!password && !busy;
 
   return (
     <Panel
@@ -122,7 +129,7 @@ export default function ResetPanel() {
         <Loading label="Menghitung data…" />
       ) : error || !p ? (
         <ErrorBox message={error || "Gagal memuat."} onRetry={load} />
-      ) : p.empty ? (
+      ) : nothingToDo ? (
         <div className="btns">
           <span className="note">Data sudah kosong; tidak ada yang perlu direset.</span>
           <button className="btn ghost" onClick={close}>Tutup</button>
@@ -133,10 +140,24 @@ export default function ResetPanel() {
             <p className="note" style={{ marginBottom: 6 }}><b>1. Yang akan dihapus</b></p>
             <ul className="note" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
               {items(p).map((t) => <li key={t}>{t}</li>)}
+              {p.empty && <li>Data sudah kosong; hanya tahun mulainya yang bisa diganti.</li>}
             </ul>
           </div>
           <div>
-            <p className="note" style={{ marginBottom: 6 }}><b>2. Unduh cadangan</b>: simpan salah satu file ini (boleh keduanya); berisi semua data sebelum dikosongkan.</p>
+            <p className="note" style={{ marginBottom: 6 }}><b>2. Tahun mulai</b>: saldo awal diisi per 1 Januari tahun ini.</p>
+            <div style={{ maxWidth: 200 }}>
+              <Select value={startYear} options={p.startYears.map((y) => ({ value: y, label: String(y) }))} onChange={(v) => v !== "" && setStartYear(v)} searchable={false} disabled={busy} ariaLabel="Tahun mulai" />
+            </div>
+            {startYear > currentYear ? (
+              <p className="note neg" role="alert" style={{ marginTop: 6 }}>
+                Setelah reset, transaksi {currentYear} tidak bisa dicatat lagi. Pastikan omzet hari ini sudah diisi dan ikut terunduh di cadangan.
+              </p>
+            ) : !p.startYears.includes(currentYear + 1) && (
+              <p className="note" style={{ marginTop: 6 }}>Tahun {currentYear + 1} bisa dipilih mulai 31 Desember {currentYear}.</p>
+            )}
+          </div>
+          <div>
+            <p className="note" style={{ marginBottom: 6 }}><b>3. Unduh cadangan</b>: simpan salah satu file ini (boleh keduanya); berisi semua data sebelum dikosongkan.</p>
             <ul className="note" style={{ margin: "0 0 8px", paddingLeft: 18, lineHeight: 1.7 }}>
               <li><b>Excel</b>: format laporan keuangan yang sama dengan file Excel lama (Laba Rugi, Neraca, Jurnal, dll.), bisa dibuka dan dicetak. Satu file per tahun buku; lebih dari satu tahun diunduh sebagai .zip.</li>
               <li><b>JSON</b>: salinan data mentah yang paling lengkap, untuk tim teknis.</li>
@@ -151,7 +172,7 @@ export default function ResetPanel() {
             </div>
           </div>
           <div>
-            <p className="note" style={{ marginBottom: 6 }}><b>3. Konfirmasi</b>: penghapusan tidak bisa dibatalkan.</p>
+            <p className="note" style={{ marginBottom: 6 }}><b>4. Konfirmasi</b>: penghapusan tidak bisa dibatalkan.</p>
             <form className="f" onSubmit={(e) => { e.preventDefault(); if (canRun) run(); }}>
               <fieldset>
                 <Field label='Ketik "RESET"'>

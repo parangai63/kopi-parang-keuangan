@@ -1,5 +1,11 @@
 # Perubahan
 
+## 17 Desember 2026: mulai data asli di tahun buku 2027
+
+- Reset data punya pilihan **Tahun mulai**, sehingga data asli bisa langsung dimulai 1 Januari 2027 tanpa menutup 12
+  bulan 2026. Tahun berikutnya baru bisa dipilih mulai 31 Desember.
+- Pengaturan dan teks CALK ikut pindah ke tahun mulai. `engine.ts` dan struktur database tidak berubah.
+
 ## 17 Desember 2026: tombol cepat di Jurnal
 
 - Tombol **Pindah kas**, **Prive**, **Setoran modal**, dan **Bayar gaji** di menu Jurnal: cukup isi nominal dan pilih

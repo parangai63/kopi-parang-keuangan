@@ -90,13 +90,16 @@ export interface ResetCounts {
   extraYears: number[];
 }
 
+/** `startYears` = tahun buku yang boleh dipilih sebagai tahun mulai (urut naik). */
+export type ResetPreview = ResetCounts & { empty: boolean; startYears: number[] };
+
 /** Reset data: kosongkan semua transaksi (owner). */
 export const resetApi = {
-  preview: () => api<ResetCounts & { empty: boolean }>("/reset/preview"),
+  preview: () => api<ResetPreview>("/reset/preview"),
   backup: () => api<unknown>("/reset/backup"),
   /** Cadangan Excel format laporan v2; lebih dari satu tahun buku → .zip. */
   backupExcel: () => apiDownload("/reset/backup.xlsx"),
-  run: (body: { confirm: string; password: string }) => api<ResetCounts>("/reset", { method: "POST", body }),
+  run: (body: { confirm: string; password: string; startYear: number }) => api<ResetCounts>("/reset", { method: "POST", body }),
 };
 
 export const masterApi = {

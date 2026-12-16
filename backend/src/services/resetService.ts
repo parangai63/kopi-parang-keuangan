@@ -8,13 +8,15 @@
 // Dihapus : omzet harian (+ bon), semua jurnal (termasuk arsip jurnal sistem), aset tetap, SSPD, angka
 //           Parang-ops, riwayat tutup buku, rincian saldo awal per pihak, pihak, event (+ catatan),
 //           tahun buku selain yang pertama (+ teks CALK-nya).
-// Diubah  : saldo awal semua akun → 0; bulan tutup buku tahun pertama → 0 (belum ada yang ditutup).
+// Diubah  : saldo awal semua akun → 0; bulan tutup buku tahun pertama → 0 (belum ada yang ditutup); tahun buku
+//           pertama → tahun mulai yang dipilih owner (pengaturan & teks CALK-nya ikut pindah).
 // Tetap   : daftar akun, pengguna & password, pengaturan tahun pertama, teks CALK tahun pertama, audit log.
 import { Prisma } from "@prisma/client";
 import prisma from "../prismaClient";
 import { SessionUser } from "../middleware/auth";
 import { badRequest, forbidden, HttpError } from "../utils/httpError";
 import { jsonSafe } from "../utils/money";
+import { todayJakarta, yearOf } from "../utils/dates";
 import { verifyPassword } from "../utils/password";
 import { logAudit } from "./auditService";
 import { buildExcelBackup } from "./backupExcelService";
@@ -64,10 +66,21 @@ const isEmpty = (c: Counts) =>
   [c.dailySales, c.manualJournals, c.systemJournals, c.assets, c.taxFilings, c.opsFigures, c.closings,
     c.openingDetails, c.parties, c.events, c.eventNotes, c.openingBalances].every((n) => n === 0);
 
+/**
+ * Tahun buku yang boleh dipilih sebagai tahun mulai: tahun pertama sekarang atau tahun berjalan. Tahun depan baru
+ * boleh mulai 31 Desember, karena setelah pindah tahun transaksi tahun ini tidak bisa dicatat lagi.
+ */
+export function startYearOptions(firstYear: number, today: string): number[] {
+  const current = yearOf(today);
+  const years = new Set([firstYear, current]);
+  if (today === `${current}-12-31`) years.add(current + 1);
+  return [...years].sort((a, b) => a - b);
+}
+
 export async function resetPreview() {
   assertEnabled();
   const c = await counts(prisma);
-  return { ...c, empty: isEmpty(c) };
+  return { ...c, empty: isEmpty(c), startYears: startYearOptions(c.firstYear, todayJakarta()) };
 }
 
 /** Cadangan: semua baris yang akan dihapus/diubah, lengkap, sebagai JSON (nominal BigInt → string). */
@@ -99,7 +112,7 @@ export async function resetBackupExcel() {
   return buildExcelBackup();
 }
 
-export async function executeReset(user: SessionUser, body: { confirm?: unknown; password?: unknown }) {
+export async function executeReset(user: SessionUser, body: { confirm?: unknown; password?: unknown; startYear?: unknown }) {
   assertEnabled();
   if (body.confirm !== "RESET") throw badRequest('Ketik "RESET" (huruf besar) untuk konfirmasi.');
   const owner = await prisma.user.findUnique({ where: { id: user.id } });
@@ -110,7 +123,12 @@ export async function executeReset(user: SessionUser, body: { confirm?: unknown;
   return prisma.$transaction(
     async (tx) => {
       const before = await counts(tx);
-      if (isEmpty(before)) throw badRequest("Data sudah kosong; tidak ada yang perlu direset.");
+      const startYear = body.startYear == null ? before.firstYear : Number(body.startYear);
+      const options = startYearOptions(before.firstYear, todayJakarta());
+      if (!options.includes(startYear)) {
+        throw badRequest(`Tahun mulai harus ${options.join(" atau ")}. Tahun berikutnya bisa dipilih mulai 31 Desember.`);
+      }
+      if (isEmpty(before) && startYear === before.firstYear) throw badRequest("Data sudah kosong; tidak ada yang perlu direset.");
 
       // Urutan mengikuti foreign key: transaksi dulu, master data terakhir.
       await tx.journalEntry.deleteMany({}); // journal_lines ikut (cascade)
@@ -125,7 +143,8 @@ export async function executeReset(user: SessionUser, body: { confirm?: unknown;
       await tx.party.deleteMany({});
       await tx.reportNote.deleteMany({ where: { fiscalYear: { gt: before.firstYear } } });
       await tx.setting.deleteMany({ where: { fiscalYear: { gt: before.firstYear } } });
-      await tx.setting.update({ where: { fiscalYear: before.firstYear }, data: { closedMonth: 0, updatedById: user.id } });
+      await tx.setting.update({ where: { fiscalYear: before.firstYear }, data: { fiscalYear: startYear, closedMonth: 0, updatedById: user.id } });
+      await tx.reportNote.updateMany({ where: { fiscalYear: before.firstYear }, data: { fiscalYear: startYear } });
       await tx.account.updateMany({ data: { openingBalance: 0n } });
 
       // Audit log tidak dihapus; reset dicatat dengan jumlah baris per jenis (isi lengkap ada di file cadangan).

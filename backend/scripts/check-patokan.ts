@@ -4,6 +4,7 @@
 // Jalankan: cd backend && npm run check:patokan
 import { carryForwardOpening, compute } from "../src/engine/engine";
 import { computeProvisional } from "../src/engine/provisional";
+import { startYearOptions } from "../src/services/resetService";
 import type { EngineInput } from "../src/engine/types";
 import { compareWithMutasi, readExcelV2 } from "../prisma/excelData";
 
@@ -113,6 +114,22 @@ check("Saldo awal pendapatan cafe 2027", open["Pendapatan Cafe"] ?? 0, 0);
 const deprec2027 = R4.assets.reduce((a, x) => a + x.schedule.reduce((p, v) => p + v, 0), 0);
 check("Akumulasi penyusutan 31 Des 2027 = 2026 + penyusutan 2027", -R4.balanceSheet.closing.accumulatedDepreciation, -B3.accumulatedDepreciation + deprec2027);
 for (const c of R4.checks.filter((c) => c.level !== "warn")) flag(`Cek 2027: ${c.label}`, c.ok);
+
+console.log("\n== Skenario: mulai data asli langsung di tahun buku 2027 (Reset data, tanpa tahun 2026) ==");
+flag("Tahun mulai: 17 Des 2026 hanya 2026", startYearOptions(2026, "2026-12-17").join() === "2026");
+flag("Tahun mulai: 31 Des 2026 boleh 2027", startYearOptions(2026, "2026-12-31").join() === "2026,2027");
+flag("Tahun mulai: 1 Jan 2027 boleh 2027, belum 2028", startYearOptions(2026, "2027-01-01").join() === "2026,2027");
+const fresh = readExcelV2().input;
+const R27 = compute({
+  settings: { ...fresh.settings, year: 2027, firstYear: 2027, closedMonth: 1 },
+  accounts: fresh.accounts.map((a) => ({ ...a, openingBalance: a.name === "Kas Bank" ? 10000000 : a.name === "Utang Lainnya" ? 4000000 : 0 })),
+  daily: [], assets: [], taxFilings: {}, ops: {},
+  journal: [{ ...fresh.journal[0], date: "2027-01-05", debit: "Beban Gaji", credit: "Kas Bank", amount: 1500000, event: "", party: "" }],
+});
+check("Januari 2027: kas = saldo awal − gaji", R27.balanceSheet.closing.cashInBank, 8500000);
+check("Januari 2027: ekuitas = aset − liabilitas", R27.balanceSheet.closing.totalEquity, 4500000);
+check("Januari 2027: laba bersih", R27.profitLossTotal.netProfit, -1500000);
+for (const c of R27.checks.filter((c) => c.level !== "warn")) flag(`Cek mulai 2027: ${c.label}`, c.ok);
 
 console.log("\n== Skenario: laporan sementara per tanggal (bulan belum ditutup) ==");
 const sp: EngineInput = readExcelV2().input;
