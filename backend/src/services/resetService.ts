@@ -6,7 +6,7 @@
 // audit log TIDAK ikut dihapus dan reset itu sendiri dicatat. Bisa dimatikan dengan KPK_ALLOW_RESET=0.
 //
 // Dihapus : omzet harian (+ bon), semua jurnal (termasuk arsip jurnal sistem), aset tetap, SSPD, angka
-//           Parang-ops, riwayat tutup buku, rincian saldo awal per pihak, pihak, event (+ catatan),
+//           Parang-ops, riwayat tutup buku, cocokkan saldo, rincian saldo awal per pihak, pihak, event (+ catatan),
 //           tahun buku selain yang pertama (+ teks CALK-nya).
 // Diubah  : saldo awal semua akun → 0; bulan tutup buku tahun pertama → 0 (belum ada yang ditutup).
 // Tetap   : daftar akun, pengguna & password, pengaturan tahun pertama, teks CALK tahun pertama, audit log.
@@ -48,6 +48,7 @@ async function counts(db: Db) {
     taxFilings: await db.taxFiling.count(),
     opsFigures: await db.opsMonthlyFigure.count(),
     closings: await db.periodClosing.count(),
+    reconciliations: await db.cashReconciliation.count(),
     openingDetails: await db.openingBalanceDetail.count(),
     parties: await db.party.count(),
     events: await db.event.count(),
@@ -61,7 +62,7 @@ type Counts = Awaited<ReturnType<typeof counts>>;
 
 const isEmpty = (c: Counts) =>
   c.closedMonth === 0 && c.extraYears.length === 0 &&
-  [c.dailySales, c.manualJournals, c.systemJournals, c.assets, c.taxFilings, c.opsFigures, c.closings,
+  [c.dailySales, c.manualJournals, c.systemJournals, c.assets, c.taxFilings, c.opsFigures, c.closings, c.reconciliations,
     c.openingDetails, c.parties, c.events, c.eventNotes, c.openingBalances].every((n) => n === 0);
 
 export async function resetPreview() {
@@ -90,6 +91,7 @@ export async function resetBackup() {
     taxFilings: await db.taxFiling.findMany(),
     opsMonthlyFigures: await db.opsMonthlyFigure.findMany(),
     periodClosings: await db.periodClosing.findMany(),
+    cashReconciliations: await db.cashReconciliation.findMany(),
   });
 }
 
@@ -119,6 +121,7 @@ export async function executeReset(user: SessionUser, body: { confirm?: unknown;
       await tx.taxFiling.deleteMany({});
       await tx.opsMonthlyFigure.deleteMany({});
       await tx.periodClosing.deleteMany({});
+      await tx.cashReconciliation.deleteMany({});
       await tx.openingBalanceDetail.deleteMany({});
       await tx.eventNote.deleteMany({});
       await tx.event.deleteMany({});

@@ -17,6 +17,7 @@ function items(c: Preview): string[] {
     ["data SSPD", c.taxFilings],
     ["angka Parang-ops", c.opsFigures],
     ["riwayat tutup buku", c.closings],
+    ["catatan cocokkan saldo", c.reconciliations],
     ["rincian saldo awal per pihak", c.openingDetails],
     ["pihak (karyawan, supplier, dll.)", c.parties],
     ["event", c.events],

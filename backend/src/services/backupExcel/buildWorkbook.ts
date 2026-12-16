@@ -30,6 +30,7 @@ export interface BackupYearMeta {
   taxFilings: { month: number; reportedRevenue: number | null; pbjtPaid: number | null; sspdNo: string | null; filedOn: string | null }[];
   ops: { month: number; stockValue: number | null; purchasesTotal: number | null; salesTotal: number | null; note: string | null }[];
   closings: { month: number; closedAt: string; reopenedAt: string | null }[];
+  reconciliations: { date: string; account: string; bookBalance: number; actualBalance: number; note: string | null }[];
   reportNotes: { sortOrder: number; title: string; body: string }[];
   /** keterangan waktu pembuatan cadangan (WIB), mis. "2 Des 2026 14.30" */
   generatedAt: string;
@@ -503,6 +504,8 @@ function addAppendices(wb: Workbook, input: EngineInput, meta: BackupYearMeta) {
     meta.taxFilings.map((t) => [bulan(t.month), num(t.reportedRevenue), num(t.pbjtPaid), t.sspdNo, t.filedOn]));
   r = table(L, r, "Riwayat tutup buku", ["Bulan", "Ditutup", "Dibuka kembali"], ["t", "t", "t"],
     meta.closings.map((c) => [bulan(c.month), c.closedAt, c.reopenedAt]));
+  r = table(L, r, "Cocokkan saldo kas", ["Tanggal", "Akun", "Saldo aplikasi", "Saldo sebenarnya", "Selisih", "Penjelasan"], ["d", "t", "n", "n", "n", "t"],
+    meta.reconciliations.map((c) => [c.date, c.account, c.bookBalance, c.actualBalance, c.actualBalance - c.bookBalance, c.note]));
   r = table(L, r, "Pihak (karyawan, supplier, dll.)", ["Nama", "Jenis", "Status"], ["t", "t", "t"],
     meta.parties.map((p) => [p.name, p.type, p.isActive ? "Aktif" : "Nonaktif"]));
   r = table(L, r, "Event", ["Nama", "Tanggal mulai", "Catatan"], ["t", "d", "t"],

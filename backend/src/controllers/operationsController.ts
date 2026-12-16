@@ -5,6 +5,8 @@ import * as daily from "../services/dailySalesService";
 import * as journal from "../services/journalService";
 import * as assets from "../services/assetService";
 import * as closing from "../services/closingService";
+import * as reconciliation from "../services/reconciliationService";
+import { todayJakarta } from "../utils/dates";
 import { badRequest } from "../utils/httpError";
 
 const intParam = (v: unknown, name: string) => {
@@ -57,6 +59,17 @@ export async function putJournal(req: Request, res: Response) {
 }
 export async function postJournalVoid(req: Request, res: Response) {
   res.json(await journal.voidJournal(req.user!, intParam(req.params.id, "ID")));
+}
+
+// ---------- cocokkan saldo ----------
+export async function getReconciliations(req: Request, res: Response) {
+  res.json(await reconciliation.listReconciliations(req.query.date ? String(req.query.date) : todayJakarta()));
+}
+export async function postReconciliation(req: Request, res: Response) {
+  res.status(201).json(await reconciliation.createReconciliation(req.user!, req.body ?? {}));
+}
+export async function postReconciliationVoid(req: Request, res: Response) {
+  res.json(await reconciliation.voidReconciliation(req.user!, intParam(req.params.id, "ID")));
 }
 
 // ---------- aset tetap ----------

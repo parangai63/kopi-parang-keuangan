@@ -9,6 +9,7 @@ import DashboardPage from "./pages/Dashboard";
 import DailySalesPage from "./pages/DailySales";
 import KasirPage from "./pages/Kasir";
 import JournalPage from "./pages/Journal";
+import ReconciliationPage from "./pages/Reconciliation";
 import ReportsPage from "./pages/Reports";
 import AnalysisPage from "./pages/Analysis";
 import AssetsPage from "./pages/Assets";
@@ -45,6 +46,8 @@ function AppContent() {
               return <DailySalesPage />;
             case "jurnal":
               return <JournalPage />;
+            case "cocokkan":
+              return <ReconciliationPage />;
             case "laporan":
               return <ReportsPage />;
             case "analisis":

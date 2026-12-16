@@ -115,6 +115,7 @@ model Account {
   journalLines          JournalLine[]
   openingBalanceDetails OpeningBalanceDetail[]
   fixedAssets           FixedAsset[]
+  cashReconciliations   CashReconciliation[]
 
   @@map("accounts")
 }
@@ -309,6 +310,26 @@ model FixedAsset {
   account         Account?  @relation(fields: [accountId], references: [id])
 
   @@map("fixed_assets")
+}
+
+/// Cocokkan Saldo: kas menurut aplikasi vs mutasi bank / hitung fisik. Hanya catatan, tidak membuat jurnal.
+model CashReconciliation {
+  id            Int       @id @default(autoincrement())
+  accountId     Int       @map("account_id")
+  date          DateTime  @db.Date
+  /// Saldo menurut aplikasi saat dicocokkan (dibekukan; bisa negatif).
+  bookBalance   BigInt    @map("book_balance")
+  actualBalance BigInt    @map("actual_balance")
+  /// Penjelasan selisih; wajib bila selisih bukan 0.
+  note          String?
+  createdById   Int?      @map("created_by")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  voidedAt      DateTime? @map("voided_at")
+  voidedById    Int?      @map("voided_by")
+  account       Account   @relation(fields: [accountId], references: [id])
+
+  @@index([date])
+  @@map("cash_reconciliations")
 }
 
 /// Data SSPD PBJT, diisi di wizard Tutup Buku.

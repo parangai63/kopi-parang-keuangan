@@ -17,6 +17,7 @@ export async function wipe(prisma: PrismaClient) {
     prisma.eventNote.deleteMany(),
     prisma.event.deleteMany(),
     prisma.party.deleteMany(),
+    prisma.cashReconciliation.deleteMany(),
     prisma.account.deleteMany(),
     prisma.taxFiling.deleteMany(),
     prisma.opsMonthlyFigure.deleteMany(),

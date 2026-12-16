@@ -4,6 +4,7 @@
 // Jalankan: cd backend && npm run check:patokan
 import { carryForwardOpening, compute } from "../src/engine/engine";
 import { computeProvisional } from "../src/engine/provisional";
+import { cashBalanceAt } from "../src/engine/cashBalance";
 import type { EngineInput } from "../src/engine/types";
 import { compareWithMutasi, readExcelV2 } from "../prisma/excelData";
 
@@ -132,6 +133,17 @@ check("Kulkas tua: nilai buku", asset("Kulkas tua").bookValue, 0);
 check("Laba bersih turun sebesar penyusutan mesin Jan–Sep", RO.profitLossTotal.netProfit, -54996702 - 9000000);
 check("Total aset naik sebesar nilai buku", RO.balanceSheet.closing.totalAssets, 101739014 + 18000000);
 for (const c of RO.checks.filter((c) => c.level !== "warn" || c.label.startsWith("Saldo awal aset"))) flag(`Cek alat lama: ${c.label}`, c.ok);
+
+console.log("\n== Skenario: Cocokkan Saldo (saldo kas per tanggal) ==");
+const cb = readExcelV2().input;
+for (const name of ["Kas Tunai", "Kas Bank", "Kas Warung"]) {
+  // Akhir bulan maupun tengah bulan harus sama dengan saldo akun di mesin laporan untuk data s.d. tanggal itu.
+  for (const d of ["2026-01-31", "2026-06-17", "2026-09-30"]) {
+    check(`${name} per ${d}`, cashBalanceAt(cb, name, d).balance, computeProvisional(cb, d, "2026-12-16").result.closingBalance[name]);
+  }
+}
+check("Total kas 30 Sep = neraca resmi", ["Kas Tunai", "Kas Bank", "Kas Warung"].reduce((s, x) => s + cashBalanceAt(cb, x, "2026-09-30").balance, 0),
+  R.balanceSheet.closing.cashOnHand + R.balanceSheet.closing.cashInBank + R.balanceSheet.closing.pettyCash);
 
 console.log("\n== Skenario: laporan sementara per tanggal (bulan belum ditutup) ==");
 const sp: EngineInput = readExcelV2().input;

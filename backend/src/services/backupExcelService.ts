@@ -42,6 +42,9 @@ async function yearMeta(s: Setting, firstYear: number, generatedAt: string): Pro
   const filings = await prisma.taxFiling.findMany({ where: { year: Y }, orderBy: { month: "asc" } });
   const ops = await prisma.opsMonthlyFigure.findMany({ where: { year: Y }, orderBy: { month: "asc" } });
   const closings = await prisma.periodClosing.findMany({ where: { year: Y }, orderBy: [{ closedAt: "asc" }] });
+  const reconciliations = await prisma.cashReconciliation.findMany({
+    where: { voidedAt: null, date: { gte: from, lt: to } }, include: { account: true }, orderBy: [{ date: "asc" }, { id: "asc" }],
+  });
   const notes = await prisma.reportNote.findMany({ where: { fiscalYear: Y }, orderBy: { sortOrder: "asc" } });
 
   return {
@@ -77,6 +80,9 @@ async function yearMeta(s: Setting, firstYear: number, generatedAt: string): Pro
       month: o.month, stockValue: toNum(o.stockValue), purchasesTotal: toNum(o.purchasesTotal), salesTotal: toNum(o.salesTotal), note: o.note,
     })),
     closings: closings.map((c) => ({ month: c.month, closedAt: wib(c.closedAt), reopenedAt: c.reopenedAt ? wib(c.reopenedAt) : null })),
+    reconciliations: reconciliations.map((c) => ({
+      date: toISODate(c.date), account: c.account.name, bookBalance: toNum0(c.bookBalance), actualBalance: toNum0(c.actualBalance), note: c.note,
+    })),
     reportNotes: notes.map((n) => ({ sortOrder: n.sortOrder, title: n.title, body: n.body })),
     generatedAt,
   };

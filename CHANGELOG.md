@@ -1,5 +1,12 @@
 # Perubahan
 
+## 17 Desember 2026: Cocokkan Saldo
+
+- Menu baru **Cocokkan Saldo**: bandingkan Kas Tunai, Kas Bank, dan Kas Warung di aplikasi dengan uang sebenarnya,
+  lalu simpan selisih dan penjelasannya. Tidak membuat jurnal.
+- **Perlu migrasi** `20261217000000_cash_reconciliations` (hanya menambah satu tabel). Jalankan
+  `npx prisma migrate deploy` SEBELUM deploy. `engine.ts` tidak berubah.
+
 ## 17 Desember 2026: alat yang dibeli sebelum tahun buku pertama
 
 - Menu Aset Tetap menerima alat lama dengan tanggal beli aslinya. Saldo awal Peralatan dan Akumulasi Penyusutan terisi

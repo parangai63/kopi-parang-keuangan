@@ -36,6 +36,7 @@ function metaFrom(X: ExcelV2, input: EngineInput): BackupYearMeta {
     taxFilings: [],
     ops: [],
     closings: [],
+    reconciliations: [{ date: "2026-09-30", account: "Kas Bank", bookBalance: -2740000, actualBalance: 100000, note: "uji" }],
     reportNotes: [],
     generatedAt: "uji",
   };

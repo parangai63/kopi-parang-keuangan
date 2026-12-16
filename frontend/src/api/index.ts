@@ -2,7 +2,7 @@
 import { api, apiDownload, qs } from "./client";
 import type {
   Account, AssetList, AuditRow, BalanceSheetReport, CashFlowReport, ClosingPreview, DailyDay, DailyMonth,
-  Dashboard, EquityReport, EventItem, EventResult, GeneralLedgerReport, JournalPage, KasirOverview, Me, NoteSection, NotesReport, OpeningDetail, Party,
+  Dashboard, EquityReport, EventItem, EventResult, GeneralLedgerReport, JournalPage, KasirOverview, Me, NoteSection, NotesReport, OpeningDetail, Party, ReconciliationPageData,
   ProfitLossReport, Provisional, SalesRecapReport, Settings, TaxReport, TrialBalanceRow, UserRow,
 } from "../types";
 
@@ -69,6 +69,14 @@ export const journalApi = {
 
 const clean = (b: JournalInput) => ({ ...b, eventId: b.eventId || null, partyId: b.partyId || null });
 
+/** Cocokkan Saldo: kas menurut aplikasi vs mutasi bank / hitung fisik. */
+export const reconciliationApi = {
+  list: (date: string) => api<ReconciliationPageData>(`/cash-reconciliations${qs({ date })}`),
+  create: (body: { accountId: number; date: string; actualBalance: number | null; seenBookBalance: number; note: string }) =>
+    api<Id>("/cash-reconciliations", { method: "POST", body }),
+  void: (id: number) => api<Id>(`/cash-reconciliations/${id}/void`, { method: "POST" }),
+};
+
 export const assetApi = {
   list: () => api<AssetList>("/assets"),
   create: (body: { name: string; acquiredOn: string; cost: number | null; usefulLifeYears: number }) =>
@@ -83,7 +91,7 @@ export interface ResetCounts {
   firstYear: number;
   closedMonth: number;
   dailySales: number; staffBons: number; manualJournals: number; systemJournals: number; assets: number;
-  taxFilings: number; opsFigures: number; closings: number; openingDetails: number;
+  taxFilings: number; opsFigures: number; closings: number; reconciliations: number; openingDetails: number;
   parties: number; events: number; eventNotes: number;
   /** jumlah akun yang saldo awalnya bukan 0 */
   openingBalances: number;

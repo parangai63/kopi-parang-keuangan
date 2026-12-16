@@ -79,6 +79,7 @@ Ada tiga peran. Satu orang boleh memegang lebih dari satu peran, dan owner bisa 
 | Omzet harian: input angka tutup kasir Majoo | Lihat, ubah | Lihat, ubah | Input hari ini saja |
 | Omzet harian: realisasi setoran & EDC | Lihat, ubah | Input, ubah | Input setoran shift sendiri |
 | Jurnal transaksi | Lihat, ubah, hapus | Input, ubah | Tidak ada akses |
+| Cocokkan saldo kas | Input, batalkan | Input | Tidak ada akses |
 | Aset tetap | Lihat, ubah | Input, ubah | Tidak ada akses |
 | Pihak (karyawan & supplier) | Ubah | Input, ubah | Tidak ada akses |
 | Daftar akun & saldo awal | Ubah | Lihat | Tidak ada akses |
@@ -96,7 +97,7 @@ Aturan tambahan:
 
 ## Modul & fitur
 
-Ada 7 modul input dan 11 modul laporan. Hampir setiap modul punya padanan sheet di Excel v2, jadi tim bisa membuka sheet itu untuk melihat contoh tampilan dan angka yang diharapkan. Modul Pihak dan Tutup Buku baru, karena aplikasi ini terpisah dari Parang-ops.
+Ada 8 modul input dan 11 modul laporan. Hampir setiap modul punya padanan sheet di Excel v2, jadi tim bisa membuka sheet itu untuk melihat contoh tampilan dan angka yang diharapkan. Modul Pihak dan Tutup Buku baru, karena aplikasi ini terpisah dari Parang-ops.
 
 ### Modul input
 
@@ -104,6 +105,7 @@ Ada 7 modul input dan 11 modul laporan. Hampir setiap modul punya padanan sheet 
 | --- | --- | --- |
 | Omzet Harian | OMZET HARIAN | Satu baris per tanggal. Input angka laporan tutup kasir Majoo (tunai, EDC/QRIS), setoran tunai shift 1 dan 2, settlement EDC, compliment, bill owner, produk terjual, jumlah transaksi. Bon karyawan diisi per orang (pilih nama dari Pihak, isi nominal). Status per hari dihitung otomatis. Tampilan kalender bulanan dengan warna status. Mulai Desember 2026 setiap tanggal diisi per shift: shift 1 dan shift 2 punya angka, bon, selisih, omzet bersih, dan status sendiri, ditampilkan berdampingan dengan total hari (Logika 1). |
 | Jurnal | JURNAL | Form satu transaksi: tanggal, akun debet, akun kredit (dropdown dari daftar akun), nominal, keterangan, nomor nota, tag event, pihak. Nomor bukti otomatis (JU-0001 dst). Tombol cepat Pindah kas, Prive, Setoran modal, dan Bayar gaji: pengguna memilih kasnya, akun debet/kredit diisi aplikasi; gaji yang dipotong bon disimpan sekaligus sebagai dua jurnal (Beban Gaji / Kas dan Beban Gaji / Piutang Lainnya). Filter per bulan, akun, event, jenis. Lampiran foto nota (opsional, fase 4). |
+| Cocokkan Saldo | (baru) | Per akun kas dan tanggal: saldo menurut aplikasi, saldo sebenarnya (mutasi bank atau hitung fisik), selisih, dan penjelasannya. Riwayat bisa diekspor. |
 | Aset Tetap | ASET TETAP | Nama aset, tanggal perolehan, harga, masa manfaat (tahun). Jadwal penyusutan per bulan dan nilai buku tampil otomatis. |
 | Pihak | (baru) | Daftar karyawan dan supplier. Ejaan nama harus sama dengan master Staff dan Suppliers di Parang-ops. Dipakai untuk bon karyawan, utang/piutang, dan pihak di jurnal. |
 | Daftar Akun | AKUN | Kode, nama, kelompok, pos laporan, saldo normal, kategori arus kas, baris arus kas, saldo awal, rincian saldo awal per pihak. |
@@ -145,6 +147,7 @@ Semua nominal disimpan sebagai bilangan bulat Rupiah (`BIGINT`), bukan desimal a
 | `daily_sale_shifts` | daily\_sale\_id, shift (1/2), cash\_pos, edc\_pos, cash\_deposit, edc\_settled, compliment, owner\_bill, items\_sold, transactions | Angka per shift (tutup kasir Majoo per shift). Tanggal yang punya baris di sini adalah tanggal **per shift**: kolom angka di `daily_sales` kosong dan tidak dipakai. Tanggal tanpa baris di sini adalah tanggal **gabungan** (data lama Excel, satu angka per hari). |
 | `daily_staff_bons` | date, shift, party\_id, amount | Bon karyawan per orang per hari per shift (shift 0 = tanggal gabungan). Jumlahnya per tanggal = `staff_bon` di rumus omzet harian. |
 | `fixed_assets` | name, acquired\_on, cost, useful\_life\_years, account\_id | Jadwal penyusutan dihitung dari kolom ini. |
+| `cash_reconciliations` | account\_id, date, book\_balance, actual\_balance, note, created\_by, voided\_at | Cocokkan Saldo per akun kas. `book_balance` dibekukan saat disimpan; `note` wajib bila ada selisih. |
 | `tax_filings` | year, month, reported\_revenue, pbjt\_paid, sspd\_no, filed\_on | Input di wizard Tutup Buku: omzet yang dilaporkan ke Bapenda dan PBJT yang dibayar. |
 | `ops_monthly_figures` | year, month, stock\_value, purchases\_total, sales\_total, entered\_by, entered\_at, note | Tiga angka dari Parang-ops, diinput manual saat tutup buku. `stock_value` dan `purchases_total` wajib, `sales_total` boleh kosong. |
 | `event_notes` | event\_id, note | Keterangan manual di halaman Analisis Event. |
@@ -310,6 +313,13 @@ Akun pendapatan dibaca sebagai −mutasi, akun beban sebagai +mutasi.
 - Tanggal harus di tahun buku yang dilihat, di bulan yang belum ditutup, dan tidak melewati hari ini.
 - Nilai stok akhir dari Parang-ops baru dipakai bila tanggalnya akhir bulan. Penyusutan bulan berjalan dihitung satu bulan penuh. Jurnal otomatis bulan berjalan ditampilkan bertanggal tanggal laporan.
 - Layar dan file ekspor selalu bertanda SEMENTARA dan memuat daftar hal yang belum lengkap di layar (omzet kosong atau belum OK, nilai stok, saldo awal kas Rp 0, gaji, sewa, SSPD, cek kesehatan yang gagal).
+
+### 16. Cocokkan Saldo
+
+- Saldo menurut aplikasi per tanggal = saldo awal + setoran tunai (Kas Tunai) atau settlement EDC (Kas Bank) dari omzet s.d. tanggal itu + jurnal masuk − jurnal keluar. Di akhir bulan sama dengan Buku Besar.
+- Selisih = saldo sebenarnya − saldo menurut aplikasi. Penjelasan wajib bila selisih bukan 0.
+- Catatan ini tidak membuat jurnal dan tidak mengubah laporan. Bila transaksi diubah sesudahnya, riwayat menampilkan saldo dan selisih yang sekarang.
+- Tanggal harus di tahun buku yang dilihat dan tidak melewati hari ini; bulan yang sudah ditutup boleh.
 
 ## Alur kerja
 

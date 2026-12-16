@@ -50,6 +50,11 @@ apiRoutes.post("/journal/batch", staff, h(ops.postJournalBatch));
 apiRoutes.put("/journal/:id", staff, h(ops.putJournal));
 apiRoutes.post("/journal/:id/void", ownerOnly, h(ops.postJournalVoid));
 
+// Cocokkan saldo kas: owner & admin mencatat, hanya owner yang membatalkan.
+apiRoutes.get("/cash-reconciliations", staff, h(ops.getReconciliations));
+apiRoutes.post("/cash-reconciliations", staff, h(ops.postReconciliation));
+apiRoutes.post("/cash-reconciliations/:id/void", ownerOnly, h(ops.postReconciliationVoid));
+
 // Aset tetap
 apiRoutes.get("/assets", staff, h(ops.getAssets));
 apiRoutes.post("/assets", staff, h(ops.postAsset));

@@ -1,6 +1,6 @@
 import type { Role } from "./index";
 
-export type PageId = "dashboard" | "omzet" | "kasir" | "jurnal" | "laporan" | "analisis" | "aset" | "pihak" | "tutup-buku" | "pengaturan" | "pengguna";
+export type PageId = "dashboard" | "omzet" | "kasir" | "jurnal" | "cocokkan" | "laporan" | "analisis" | "aset" | "pihak" | "tutup-buku" | "pengaturan" | "pengguna";
 
 export interface NavItem {
   id: PageId;
@@ -14,6 +14,7 @@ export const NAV: NavItem[] = [
   { id: "kasir", label: "Omzet Hari Ini", roles: ["KASIR"] },
   { id: "omzet", label: "Omzet Harian", roles: ["OWNER", "ADMIN"] },
   { id: "jurnal", label: "Jurnal", roles: ["OWNER", "ADMIN"] },
+  { id: "cocokkan", label: "Cocokkan Saldo", roles: ["OWNER", "ADMIN"] },
   { id: "laporan", label: "Laporan", roles: ["OWNER", "ADMIN"] },
   { id: "analisis", label: "Analisis", roles: ["OWNER", "ADMIN"] },
   { id: "aset", label: "Aset Tetap", roles: ["OWNER", "ADMIN"] },

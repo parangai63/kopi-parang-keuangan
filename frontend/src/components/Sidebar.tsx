@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BarChart3, BookLock, BookOpen, Building2, CalendarDays, ChevronLeft, ChevronRight, FileText, LayoutDashboard, LucideIcon, Menu, Settings, Store, UserCog, Users, X } from "lucide-react";
+import { BarChart3, BookLock, BookOpen, Building2, CalendarDays, ChevronLeft, ChevronRight, FileText, LayoutDashboard, LucideIcon, Menu, Scale, Settings, Store, UserCog, Users, X } from "lucide-react";
 import { dailyApi } from "../api";
 import { NAV, PageId } from "../types/navigation";
 import { useAuth } from "../context/AuthContext";
@@ -10,6 +10,7 @@ const ICON: Record<PageId, LucideIcon> = {
   kasir: Store,
   omzet: CalendarDays,
   jurnal: BookOpen,
+  cocokkan: Scale,
   laporan: FileText,
   analisis: BarChart3,
   aset: Building2,

@@ -430,6 +430,36 @@ export interface AssetSchedule {
   bookValue: number;
 }
 
+/** Saldo kas menurut aplikasi pada satu tanggal (backend/src/engine/cashBalance.ts). */
+export interface CashBalance {
+  opening: number;
+  fromSales: number;
+  journalIn: number;
+  journalOut: number;
+  balance: number;
+  lastDaySales: number;
+  pendingSales: number;
+}
+
+export interface ReconciliationRow {
+  id: number;
+  accountId: number;
+  accountName: string;
+  date: string;
+  bookBalance: number;
+  actualBalance: number;
+  difference: number;
+  note: string | null;
+  createdBy: string;
+  currentBookBalance: number;
+}
+
+export interface ReconciliationPageData {
+  date: string;
+  accounts: { id: number; name: string; book: CashBalance; lastDate: string | null }[];
+  history: ReconciliationRow[];
+}
+
 export interface AssetList {
   closedMonth: number;
   year: number;
