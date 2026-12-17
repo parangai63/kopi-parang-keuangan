@@ -44,11 +44,18 @@ frontend/src/components/reports/ ReportTable + buildRows (tampilan & ekspor dari
 cd backend && npm run dev            # API :4100 (butuh .env, lihat .env.example)
 cd frontend && npm run dev           # UI :5174
 cd backend && npm run akun -- daftar # akun: daftar | siapkan | reset <username> | buat-owner <username> "Nama"
+cd backend && npm run online -- status # database ASLI: status | migrasi | akun <perintah>
 cd backend && npm run check:patokan  # harus "Semua angka cocok"
 cd backend && npm run check:backup   # cadangan Excel format v2: harus "Semua pemeriksaan cocok"
 cd backend && npx tsc --noEmit       # typecheck backend
 cd frontend && npm run build         # typecheck + build frontend
 ```
+
+## Database
+
+- `backend/.env` = database LOKAL (PostgreSQL di localhost, data dummy dari `npm run seed`). Semua development dan uji coba di sini.
+- `backend/.env.online` = database ASLI di Supabase, hanya lewat `npm run online`. Jangan dipakai untuk uji coba.
+- Rilis: uji di lokal → cadangkan database asli → `npm run online -- migrasi` → push `main` (Vercel tidak menjalankan migrasi).
 
 ## Angka patokan (tutup buku September 2026)
 

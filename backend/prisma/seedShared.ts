@@ -2,8 +2,12 @@
 import { PrismaClient, Role } from "@prisma/client";
 import { hashPassword } from "../src/utils/password";
 
-/** Hapus SEMUA data (urutan mengikuti foreign key). Hanya untuk dev/staging, lewat SEED_RESET=1. */
+/** Hapus SEMUA data (urutan mengikuti foreign key), lewat SEED_RESET=1. Hanya di database lokal. */
 export async function wipe(prisma: PrismaClient) {
+  const host = new URL(process.env.DATABASE_URL ?? "").hostname;
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(host)) {
+    throw new Error(`SEED_RESET ditolak: ${host} bukan database lokal. Tidak ada data yang dihapus.`);
+  }
   console.log("SEED_RESET=1 → menghapus semua data…");
   await prisma.$transaction([
     prisma.auditLog.deleteMany(),
