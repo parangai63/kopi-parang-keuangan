@@ -79,6 +79,7 @@ export async function loadEngineInput(db: Db = prisma, settingsArg?: Setting, cl
         event: e.event?.name ?? "",
         party: e.party?.name ?? "",
         receiptNo: e.receiptNo ?? "",
+        dueDate: e.dueDate ? toISODate(e.dueDate) : null,
       };
     }),
     assets: assets.map((a) => ({

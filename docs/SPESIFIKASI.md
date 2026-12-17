@@ -80,6 +80,7 @@ Ada tiga peran. Satu orang boleh memegang lebih dari satu peran, dan owner bisa 
 | Omzet harian: realisasi setoran & EDC | Lihat, ubah | Input, ubah | Input setoran shift sendiri |
 | Jurnal transaksi | Lihat, ubah, hapus | Input, ubah | Tidak ada akses |
 | Cocokkan saldo kas | Input, batalkan | Input | Tidak ada akses |
+| Utang & piutang per pihak | Lihat | Lihat | Tidak ada akses |
 | Aset tetap | Lihat, ubah | Input, ubah | Tidak ada akses |
 | Pihak (karyawan & supplier) | Ubah | Input, ubah | Tidak ada akses |
 | Daftar akun & saldo awal | Ubah | Lihat | Tidak ada akses |
@@ -97,7 +98,7 @@ Aturan tambahan:
 
 ## Modul & fitur
 
-Ada 8 modul input dan 11 modul laporan. Hampir setiap modul punya padanan sheet di Excel v2, jadi tim bisa membuka sheet itu untuk melihat contoh tampilan dan angka yang diharapkan. Modul Pihak dan Tutup Buku baru, karena aplikasi ini terpisah dari Parang-ops.
+Ada 8 modul input dan 12 modul laporan. Hampir setiap modul punya padanan sheet di Excel v2, jadi tim bisa membuka sheet itu untuk melihat contoh tampilan dan angka yang diharapkan. Modul Pihak dan Tutup Buku baru, karena aplikasi ini terpisah dari Parang-ops.
 
 ### Modul input
 
@@ -141,7 +142,7 @@ Semua nominal disimpan sebagai bilangan bulat Rupiah (`BIGINT`), bukan desimal a
 | `opening_balance_details` | account\_id, party\_id, amount | Rincian saldo awal piutang dan utang per pihak. |
 | `parties` | name (unik), type (karyawan, supplier, pemberi pinjaman, owner, lainnya), is\_active | Pengganti kolom "Sub Akun / Pihak" yang sekarang diketik bebas. Ejaan nama sama dengan master Parang-ops; tidak ada ID atau tabel bersama. |
 | `events` | name, start\_date, notes | Pengganti kolom "Tag Event" yang sekarang diketik bebas. |
-| `journal_entries` | voucher\_no (unik, JU-0001), date, description, receipt\_no, kind (UMUM, OTOMATIS, PENYESUAIAN), event\_id, party\_id, source\_type, source\_ref | `receipt_no` = nomor nota, untuk dicocokkan dengan Stock Purchase di Parang-ops. `source_*` diisi untuk jurnal otomatis, misalnya `daily_sales:2026-01`, `depreciation:2026-01`, `inventory:2026-10`. |
+| `journal_entries` | voucher\_no (unik, JU-0001), date, description, receipt\_no, kind (UMUM, OTOMATIS, PENYESUAIAN), due\_date (jatuh tempo, boleh kosong), event\_id, party\_id, source\_type, source\_ref | `receipt_no` = nomor nota, untuk dicocokkan dengan Stock Purchase di Parang-ops. `source_*` diisi untuk jurnal otomatis, misalnya `daily_sales:2026-01`, `depreciation:2026-01`, `inventory:2026-10`. |
 | `journal_lines` | entry\_id, account\_id, debit, credit | Simpan sebagai baris debet/kredit agar bisa menampung transaksi majemuk nanti. Form tetap sederhana (1 debet, 1 kredit), jadi tiap transaksi = 2 baris. Validasi: total debet = total kredit per entri. |
 | `daily_sales` | date (unik), cash\_pos, edc\_pos, cash\_shift1, cash\_shift2, edc\_settled, compliment, owner\_bill, items\_sold, transactions, verified\_by, verified\_at | Angka POS dari laporan tutup kasir Majoo. Kolom turunan (total, selisih, omzet bersih, status) dihitung, tidak disimpan. Kosong (NULL) berbeda artinya dengan 0: kosong = belum direalisasi. |
 | `daily_sale_shifts` | daily\_sale\_id, shift (1/2), cash\_pos, edc\_pos, cash\_deposit, edc\_settled, compliment, owner\_bill, items\_sold, transactions | Angka per shift (tutup kasir Majoo per shift). Tanggal yang punya baris di sini adalah tanggal **per shift**: kolom angka di `daily_sales` kosong dan tidak dipakai. Tanggal tanpa baris di sini adalah tanggal **gabungan** (data lama Excel, satu angka per hari). |
@@ -327,6 +328,15 @@ Akun pendapatan dibaca sebagai −mutasi, akun beban sebagai +mutasi.
 - Berlaku untuk akun debet beban dan pembelian barang (Inventori, Perlengkapan, Beban Dibayar di Muka, Peralatan), bila akun kreditnya kas atau utang. Tidak berlaku untuk gaji, prive, pindah kas, piutang, dan pelunasan utang.
 - Bila memang tidak ada nota, tulis "tanpa nota" beserta alasannya; tanda seperti "-" atau "tanpa nota" saja ditolak.
 - Jurnal lama tidak diubah. Filter "Belum ada nota" di Jurnal menampilkan pengeluaran yang notanya kosong (batas 0 = semua nominal), dan Tutup Buku mengingatkan jumlahnya tanpa menghalangi.
+
+### 18. Utang & piutang per pihak
+
+- Saldo per pihak per tanggal = rincian saldo awal + jurnal yang menambah − jurnal yang mengurangi; bon karyawan dari Omzet Harian masuk per tanggal ke Piutang Lainnya. Jumlah semua pihak per akun = saldo Buku Besar.
+- Akun yang dirinci: semua liabilitas kecuali Utang Pajak Daerah, dan akun piutang (12xx) kecuali Piutang Usaha Cafe.
+- Pelunasan dipotongkan ke tagihan paling lama dulu. Pelunasan yang melebihi tagihan tampil sebagai lebih bayar (minus).
+- Jatuh tempo boleh diisi di jurnal yang menambah utang/piutang, tidak boleh sebelum tanggal transaksi.
+- Transaksi tanpa pihak dan saldo awal yang belum dirinci ditampilkan sebagai "Pihak belum dipilih".
+- Di tahun buku berikutnya, tagihan yang belum lunas terbawa beserta pihak dan jatuh temponya. Halaman ini hanya membaca, tidak membuat jurnal.
 
 ## Alur kerja
 

@@ -7,6 +7,7 @@ import { computeProvisional } from "../src/engine/provisional";
 import { cashBalanceAt } from "../src/engine/cashBalance";
 import type { EngineInput } from "../src/engine/types";
 import { compareWithMutasi, readExcelV2 } from "../prisma/excelData";
+import { carryForwardParties, OpeningItem, partyAccountKind, partyBalancesAt } from "../src/engine/partyBalance";
 import { expectsReceipt, hasReceipt } from "../src/utils/receipt";
 
 const fmt = (n: number) => new Intl.NumberFormat("id-ID").format(n);
@@ -177,6 +178,34 @@ for (const [d, c] of [["Beban Gaji", "Kas Bank"], ["Prive", "Kas Bank"], ["Kas B
   flag(`${d} / ${c}: tidak perlu nota`, !needs(d, c));
 flag("Nota kosong, '-', dan 'tanpa nota' tanpa alasan dianggap belum ada", ![null, "", " - ", "tanpa nota", "Tanpa nota:"].some(hasReceipt));
 flag("Nomor nota atau 'tanpa nota' beserta alasan diterima", ["6/12/26", "NB-01", "tanpa nota, pasar"].every(hasReceipt));
+
+console.log("\n== Skenario: utang & piutang per pihak ==");
+const pb = readExcelV2().input;
+const sumOf = (rows: ReturnType<typeof partyBalancesAt>, name: string) => rows.filter((r) => r.account === name).reduce((s, r) => s + r.balance, 0);
+for (const d of ["2026-01-31", "2026-06-30", "2026-09-30"]) {
+  const closing = computeProvisional(pb, d, "2026-12-16").result.closingBalance;
+  const rows = partyBalancesAt(pb, [], d);
+  for (const a of pb.accounts.filter(partyAccountKind)) check(`${a.name} per ${d}: jumlah per pihak = Buku Besar`, sumOf(rows, a.name), (a.normal === "K" ? -1 : 1) * closing[a.name] || 0);
+}
+const jr = (date: string, debit: string, credit: string, amount: number, party: string, dueDate: string | null = null) =>
+  ({ voucherNo: "X", date, debit, credit, amount, description: "uji", event: "", party, receiptNo: "", dueDate });
+const UU = "Utang Usaha Lancar";
+const small: EngineInput = { ...pb, daily: [], accounts: pb.accounts.map((a) => ({ ...a, openingBalance: a.name === UU ? 500 : 0 })), journal: [
+  jr("2026-02-01", "Biaya Bahan Baku", UU, 1000, "Toko A", "2026-02-15"), jr("2026-03-01", "Biaya Bahan Baku", UU, 700, "Toko A", "2026-03-15"),
+  jr("2026-03-05", UU, "Kas Bank", 1200, "Toko A"), jr("2026-03-06", UU, "Kas Bank", 50, "Toko B"),
+] };
+const open0: OpeningItem[] = [{ account: UU, party: "Toko A", date: null, voucherNo: "", description: "awal", dueDate: null, amount: 300 }];
+const pr = partyBalancesAt(small, open0, "2026-12-31");
+const tokoA = pr.find((r) => r.party === "Toko A")!;
+check("Pelunasan memotong tagihan paling lama: sisa Toko A", tokoA.balance, 800);
+check("Sisa tagihan pertama", tokoA.items[0].remaining, 100);
+flag("Jatuh tempo terdekat = tagihan yang belum lunas paling lama", tokoA.items[0].dueDate === "2026-02-15" && tokoA.items.length === 2);
+check("Lebih bayar tampil negatif", pr.find((r) => r.party === "Toko B")!.balance, -50);
+check("Saldo awal yang tidak dirinci masuk tanpa pihak", pr.find((r) => r.party === "")!.balance, 200);
+const nextYear: EngineInput = { ...small, journal: [], accounts: small.accounts.map((a) => (a.name === UU ? { ...a, openingBalance: 950 } : a)) };
+const carried = partyBalancesAt(nextYear, carryForwardParties(pr), "2027-01-31");
+flag("Tahun berikutnya: sisa dan jatuh tempo per pihak terbawa", JSON.stringify(carried.map((r) => [r.party, r.balance])) === JSON.stringify(pr.map((r) => [r.party, r.balance]))
+  && carried.find((r) => r.party === "Toko A")!.items[0].dueDate === "2026-02-15");
 
 console.log(fail ? `\n${fail} angka tidak cocok.` : "\nSemua angka cocok dengan Excel v2, dan skenario Parang-ops & tahun baru lolos.");
 process.exit(fail ? 1 : 0);

@@ -197,6 +197,8 @@ model JournalEntry {
   description String
   /// Nomor nota — dicocokkan manual dengan Stock Purchase di Parang-ops.
   receiptNo   String?     @map("receipt_no")
+  /// Jatuh tempo, hanya untuk jurnal yang menambah utang/piutang per pihak.
+  dueDate     DateTime?   @map("due_date") @db.Date
   kind        JournalKind @default(UMUM)
   eventId     Int?        @map("event_id")
   partyId     Int?        @map("party_id")

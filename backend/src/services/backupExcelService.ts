@@ -66,7 +66,7 @@ async function yearMeta(s: Setting, firstYear: number, generatedAt: string): Pro
       const debit = j.lines.find((l) => l.debit > 0n);
       const credit = j.lines.find((l) => l.credit > 0n);
       return {
-        voucherNo: j.voucherNo, date: toISODate(j.date), receiptNo: j.receiptNo ?? "", voidedAt: j.voidedAt ? wib(j.voidedAt) : null,
+        voucherNo: j.voucherNo, date: toISODate(j.date), receiptNo: j.receiptNo ?? "", dueDate: j.dueDate ? toISODate(j.dueDate) : null, voidedAt: j.voidedAt ? wib(j.voidedAt) : null,
         debit: debit?.account.name ?? "", credit: credit?.account.name ?? "", amount: toNum0(debit?.debit ?? credit?.credit),
         description: j.description, event: j.event?.name ?? "", party: j.party?.name ?? "",
       };

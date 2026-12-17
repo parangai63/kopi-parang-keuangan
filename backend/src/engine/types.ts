@@ -80,6 +80,8 @@ export interface EngineJournal {
   event: string;
   party: string;
   receiptNo: string;
+  /** jatuh tempo utang/piutang; tidak dipakai mesin laporan (lihat partyBalance.ts) */
+  dueDate?: string | null;
 }
 
 export interface EngineAsset {

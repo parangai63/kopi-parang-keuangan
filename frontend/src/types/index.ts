@@ -463,6 +463,25 @@ export interface ReconciliationPageData {
   history: ReconciliationRow[];
 }
 
+export interface PartyBalanceRow {
+  account: string;
+  kind: "UTANG" | "PIUTANG";
+  /** "" = pihak belum dipilih */
+  party: string;
+  /** negatif = lebih bayar */
+  balance: number;
+  items: { date: string | null; voucherNo: string; description: string; dueDate: string | null; amount: number; remaining: number }[];
+  nextDue: string | null;
+  daysLeft: number | null;
+  overdue: number;
+}
+
+export interface PartyBalanceData {
+  date: string;
+  totals: { payable: number; receivable: number };
+  rows: PartyBalanceRow[];
+}
+
 export interface AssetList {
   closedMonth: number;
   year: number;

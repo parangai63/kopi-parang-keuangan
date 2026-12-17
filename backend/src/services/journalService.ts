@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../prismaClient";
 import { SessionUser } from "../middleware/auth";
+import { partyAccountKind } from "../engine/partyBalance";
 import { LedgerEntry } from "../engine/types";
 import { badRequest, notFound } from "../utils/httpError";
 import { fromISODate, monthOf, toISODate } from "../utils/dates";
@@ -72,6 +73,7 @@ interface JournalInput {
   amount?: unknown;
   description?: string;
   receiptNo?: string;
+  dueDate?: string | null;
   eventId?: number | null;
   partyId?: number | null;
 }
@@ -95,8 +97,12 @@ async function validate(input: JournalInput) {
   if (limit > 0n && amount >= limit && expectsReceipt(debit, credit) && !hasReceipt(input.receiptNo)) {
     throw badRequest(`Pengeluaran mulai Rp ${toNum0(limit).toLocaleString("id-ID")} wajib diisi nomor notanya. Kalau memang tidak ada, tulis "tanpa nota" dan alasannya.`);
   }
+  // Jatuh tempo hanya bermakna bila jurnal ini menambah utang/piutang per pihak.
+  const addsDebt = partyAccountKind(credit) === "UTANG" || partyAccountKind(debit) === "PIUTANG";
+  const dueDate = addsDebt && input.dueDate ? fromISODate(input.dueDate) : null;
+  if (dueDate && dueDate < date) throw badRequest("Jatuh tempo tidak boleh sebelum tanggal transaksi.");
   return {
-    date, debitId, creditId, amount, description,
+    dueDate, date, debitId, creditId, amount, description,
     receiptNo: input.receiptNo?.trim() || null,
     eventId: input.eventId ? Number(input.eventId) : null,
     partyId: input.partyId ? Number(input.partyId) : null,
@@ -131,7 +137,7 @@ export async function createJournals(user: SessionUser, inputs: JournalInput[]) 
           const voucherNo = await nextVoucherNo(tx);
           const entry = await tx.journalEntry.create({
             data: {
-              voucherNo, date: v.date, description: v.description, receiptNo: v.receiptNo, kind: "UMUM",
+              voucherNo, date: v.date, description: v.description, receiptNo: v.receiptNo, dueDate: v.dueDate, kind: "UMUM",
               eventId: v.eventId, partyId: v.partyId, createdById: user.id, updatedById: user.id,
               lines: {
                 create: [
@@ -167,7 +173,7 @@ export async function updateJournal(user: SessionUser, id: number, input: Journa
     const entry = await tx.journalEntry.update({
       where: { id },
       data: {
-        date: v.date, description: v.description, receiptNo: v.receiptNo, eventId: v.eventId, partyId: v.partyId,
+        date: v.date, description: v.description, receiptNo: v.receiptNo, dueDate: v.dueDate, eventId: v.eventId, partyId: v.partyId,
         updatedById: user.id,
         lines: {
           create: [
@@ -205,6 +211,6 @@ export async function getJournal(id: number) {
   return {
     id: e.id, voucherNo: e.voucherNo, date: toISODate(e.date), month: monthOf(toISODate(e.date)),
     debitAccountId: d.accountId, creditAccountId: c.accountId, amount: toNum0(d.debit),
-    description: e.description, receiptNo: e.receiptNo, eventId: e.eventId, partyId: e.partyId,
+    description: e.description, receiptNo: e.receiptNo, dueDate: e.dueDate ? toISODate(e.dueDate) : null, eventId: e.eventId, partyId: e.partyId,
   };
 }

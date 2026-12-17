@@ -1,0 +1,40 @@
+// Utang & Piutang per pihak: hanya membaca. Dicatat dan dilunasi lewat Jurnal atau Omzet Harian (bon).
+import prisma from "../prismaClient";
+import { carryForwardParties, OpeningItem, partyBalancesAt } from "../engine/partyBalance";
+import { badRequest } from "../utils/httpError";
+import { fromISODate, todayJakarta, yearOf } from "../utils/dates";
+import { toNum0 } from "../utils/money";
+import { getActiveSettings, getFirstFiscalYear, getSettingsForYear } from "./settingsService";
+import { loadEngineInput } from "./ledgerService";
+
+async function openingItems(year: number): Promise<OpeningItem[]> {
+  const prev = year > (await getFirstFiscalYear()) ? await getSettingsForYear(year - 1) : null;
+  if (prev) return carryForwardParties(partyBalancesAt(await loadEngineInput(prisma, prev), await openingItems(year - 1), `${year - 1}-12-31`));
+  const rows = await prisma.openingBalanceDetail.findMany({ include: { account: true, party: true }, orderBy: { id: "asc" } });
+  return rows.map((r) => ({
+    account: r.account.name, party: r.party.name, date: null, voucherNo: "", description: `Saldo awal 1 Januari ${year}`, dueDate: null, amount: toNum0(r.amount),
+  }));
+}
+
+export async function listPartyBalances(date: string) {
+  fromISODate(date);
+  const s = await getActiveSettings();
+  if (yearOf(date) !== s.fiscalYear) throw badRequest(`Tanggal harus di tahun buku ${s.fiscalYear}.`);
+  if (date > todayJakarta()) throw badRequest("Tanggal tidak boleh melewati hari ini.");
+  const rows = partyBalancesAt(await loadEngineInput(prisma, s), await openingItems(s.fiscalYear), date);
+  const daysLeft = (due: string) => Math.round((fromISODate(due).getTime() - fromISODate(date).getTime()) / 86_400_000);
+  const total = (kind: string) => rows.filter((r) => r.kind === kind).reduce((a, r) => a + r.balance, 0);
+  return {
+    date,
+    totals: { payable: total("UTANG"), receivable: total("PIUTANG") },
+    rows: rows.map((r) => {
+      const dues = r.items.map((i) => i.dueDate).filter((d): d is string => !!d).sort();
+      return {
+        ...r,
+        nextDue: dues[0] ?? null,
+        daysLeft: dues[0] ? daysLeft(dues[0]) : null,
+        overdue: r.items.filter((i) => i.dueDate && i.dueDate < date).reduce((a, i) => a + i.remaining, 0),
+      };
+    }),
+  };
+}

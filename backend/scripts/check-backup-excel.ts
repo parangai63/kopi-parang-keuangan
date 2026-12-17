@@ -32,7 +32,7 @@ function metaFrom(X: ExcelV2, input: EngineInput): BackupYearMeta {
     openingDetails: X.openingDetails,
     events: Object.entries(X.eventNotes).map(([name, notes]) => ({ name, startDate: null, notes, log: [] })),
     parties: [],
-    journalLog: input.journal.map((j) => ({ ...j, voidedAt: null })),
+    journalLog: input.journal.map((j) => ({ ...j, dueDate: null, voidedAt: null })),
     voidedAssets: [],
     taxFilings: [],
     ops: [],

@@ -3,6 +3,7 @@ import { journalApi, JournalInput, masterApi } from "../api";
 import { PARTY_TYPE_OPTIONS } from "../utils/options";
 import Select from "./Select";
 import { rp, todayJakarta } from "../utils/format";
+import { partyDebt } from "../utils/partyAccount";
 import { expectsReceipt } from "../utils/receipt";
 import { useAuth } from "../context/AuthContext";
 import { ErrorBox, Field, Loading, Panel } from "./ui";
@@ -18,7 +19,7 @@ export const defaultDate = (fiscalYear?: number) => {
 
 const EMPTY = (fiscalYear?: number): JournalInput => ({
   date: defaultDate(fiscalYear), debitAccountId: "", creditAccountId: "", amount: null,
-  description: "", receiptNo: "", eventId: "", partyId: "",
+  description: "", receiptNo: "", dueDate: "", eventId: "", partyId: "",
 });
 
 /** Satu transaksi = satu akun debet + satu akun kredit. Nomor bukti dibuat server (JU-0001 dst).
@@ -57,7 +58,7 @@ export default function JournalForm({
       setVoucherNo(j.voucherNo);
       setV({
         date: j.date, debitAccountId: j.debitAccountId, creditAccountId: j.creditAccountId, amount: j.amount,
-        description: j.description, receiptNo: j.receiptNo ?? "", eventId: j.eventId ?? "", partyId: j.partyId ?? "",
+        description: j.description, receiptNo: j.receiptNo ?? "", dueDate: j.dueDate ?? "", eventId: j.eventId ?? "", partyId: j.partyId ?? "",
       });
     } catch (e) {
       setLoadErr(e instanceof Error ? e.message : "Gagal memuat jurnal.");
@@ -86,8 +87,9 @@ export default function JournalForm({
     }
   }
 
-  const needsReceipt = receiptRequiredFrom > 0 && (v.amount ?? 0) >= receiptRequiredFrom
-    && expectsReceipt(accounts.find((a) => a.id === v.debitAccountId), accounts.find((a) => a.id === v.creditAccountId));
+  const debit = accounts.find((a) => a.id === v.debitAccountId), credit = accounts.find((a) => a.id === v.creditAccountId);
+  const needsReceipt = receiptRequiredFrom > 0 && (v.amount ?? 0) >= receiptRequiredFrom && expectsReceipt(debit, credit);
+  const debt = partyDebt(debit, credit);
 
   const title = editId ? `Ubah transaksi ${voucherNo}` : "Transaksi baru";
   const hint = editId
@@ -144,7 +146,7 @@ export default function JournalForm({
                 }}
               />
             </Field>
-            <Field label="Pihak (opsional)">
+            <Field label={debt.touches ? "Pihak (utang/piutang siapa)" : "Pihak (opsional)"}>
               {/* Pihak nonaktif tetap muncul bila sudah terpasang di jurnal yang diedit. */}
               <Select
                 value={v.partyId}
@@ -169,7 +171,13 @@ export default function JournalForm({
                 }}
               />
             </Field>
+            {debt.adds && (
+              <Field label="Jatuh tempo (opsional)">
+                <input type="date" min={v.date} value={v.dueDate ?? ""} onChange={(e) => set({ dueDate: e.target.value })} />
+              </Field>
+            )}
           </fieldset>
+          {debt.touches && !v.partyId && <p className="note warn-text">Pilih pihaknya supaya utang/piutang ini tercatat atas nama yang benar.</p>}
           {needsReceipt && !v.receiptNo.trim() && (
             <p className="note warn-text">
               Pengeluaran mulai {rp(receiptRequiredFrom)} wajib ada nomor notanya. Kalau memang tidak ada, tulis "tanpa nota" dan

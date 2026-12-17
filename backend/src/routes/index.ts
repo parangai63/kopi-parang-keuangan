@@ -56,6 +56,8 @@ apiRoutes.post("/cash-reconciliations", staff, h(ops.postReconciliation));
 apiRoutes.post("/cash-reconciliations/:id/void", ownerOnly, h(ops.postReconciliationVoid));
 
 // Aset tetap
+apiRoutes.get("/party-balances", staff, h(ops.getPartyBalances));
+
 apiRoutes.get("/assets", staff, h(ops.getAssets));
 apiRoutes.post("/assets", staff, h(ops.postAsset));
 apiRoutes.put("/assets/:id", staff, h(ops.putAsset));

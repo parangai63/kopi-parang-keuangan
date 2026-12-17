@@ -2,7 +2,7 @@
 import { api, apiDownload, qs } from "./client";
 import type {
   Account, AssetList, AuditRow, BalanceSheetReport, CashFlowReport, ClosingPreview, DailyDay, DailyMonth,
-  Dashboard, EquityReport, EventItem, EventResult, GeneralLedgerReport, JournalPage, KasirOverview, Me, NoteSection, NotesReport, OpeningDetail, Party, ReconciliationPageData,
+  Dashboard, EquityReport, EventItem, EventResult, GeneralLedgerReport, JournalPage, KasirOverview, Me, NoteSection, NotesReport, OpeningDetail, Party, PartyBalanceData, ReconciliationPageData,
   ProfitLossReport, Provisional, SalesRecapReport, Settings, TaxReport, TrialBalanceRow, UserRow,
 } from "../types";
 
@@ -36,6 +36,8 @@ export interface JournalInput {
   amount: number | null;
   description: string;
   receiptNo: string;
+  /** jatuh tempo utang/piutang */
+  dueDate?: string;
   eventId: number | "";
   partyId: number | "";
 }
@@ -51,6 +53,7 @@ export interface JournalDetail {
   amount: number;
   description: string;
   receiptNo: string | null;
+  dueDate: string | null;
   eventId: number | null;
   partyId: number | null;
 }
@@ -67,7 +70,12 @@ export const journalApi = {
   void: (id: number) => api<{ voucherNo: string }>(`/journal/${id}/void`, { method: "POST" }),
 };
 
-const clean = (b: JournalInput) => ({ ...b, eventId: b.eventId || null, partyId: b.partyId || null });
+const clean = (b: JournalInput) => ({ ...b, dueDate: b.dueDate || null, eventId: b.eventId || null, partyId: b.partyId || null });
+
+/** Utang & piutang per pihak per tanggal (hanya baca). */
+export const partyBalanceApi = {
+  list: (date: string) => api<PartyBalanceData>(`/party-balances${qs({ date })}`),
+};
 
 /** Cocokkan Saldo: kas menurut aplikasi vs mutasi bank / hitung fisik. */
 export const reconciliationApi = {

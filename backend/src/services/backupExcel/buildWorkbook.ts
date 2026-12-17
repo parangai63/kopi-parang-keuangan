@@ -24,7 +24,7 @@ export interface BackupYearMeta {
   parties: { name: string; type: string; isActive: boolean }[];
   /** semua jurnal UMUM tahun ini, termasuk yang dibatalkan */
   journalLog: {
-    voucherNo: string; date: string; receiptNo: string; voidedAt: string | null;
+    voucherNo: string; date: string; receiptNo: string; dueDate: string | null; voidedAt: string | null;
     debit: string; credit: string; amount: number; description: string; event: string; party: string;
   }[];
   voidedAssets: { name: string; acquiredOn: string; cost: number; usefulLifeYears: number; voidedAt: string }[];
@@ -460,17 +460,17 @@ function addAppendices(wb: Workbook, input: EngineInput, meta: BackupYearMeta) {
   // 1. Jurnal UMUM lengkap: nomor nota & yang dibatalkan.
   const LJ = make(
     "LAMPIRAN JURNAL",
-    [12, 11, 14, 18, 26, 26, 14, 50, 18, 22],
+    [12, 11, 14, 18, 26, 26, 14, 50, 18, 22, 12],
     `LAMPIRAN — JURNAL UMUM ${Y} (LENGKAP)`,
     `Dari aplikasi Kopi Parang Keuangan, ${meta.generatedAt}. Termasuk nomor nota dan jurnal yang dibatalkan; yang aktif juga ada di sheet JURNAL.`,
   );
   table(
     LJ, 4, null,
-    ["No. Bukti", "Tanggal", "No. Nota", "Status", "Akun Debet", "Akun Kredit", "Nominal", "Keterangan", "Tag Event", "Sub Akun / Pihak"],
-    ["t", "d", "t", "t", "t", "t", "n", "t", "t", "t"],
+    ["No. Bukti", "Tanggal", "No. Nota", "Status", "Akun Debet", "Akun Kredit", "Nominal", "Keterangan", "Tag Event", "Sub Akun / Pihak", "Jatuh Tempo"],
+    ["t", "d", "t", "t", "t", "t", "n", "t", "t", "t", "d"],
     meta.journalLog.map((j) => [
       j.voucherNo, j.date, j.receiptNo || null, j.voidedAt ? `Dibatalkan ${j.voidedAt}` : "Aktif",
-      j.debit, j.credit, j.amount, j.description, j.event || null, j.party || null,
+      j.debit, j.credit, j.amount, j.description, j.event || null, j.party || null, j.dueDate,
     ]),
   );
 

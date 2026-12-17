@@ -1,5 +1,12 @@
 # Perubahan
 
+## 17 Desember 2026: utang & piutang per pihak
+
+- Menu baru **Utang & Piutang**: sisa per supplier, karyawan, atau pemberi pinjaman, rincian tagihannya, dan jatuh tempo.
+- Jurnal yang menambah utang/piutang bisa diisi **Jatuh tempo**. Pelunasan otomatis memotong tagihan paling lama dulu.
+- **Perlu migrasi** `20261219000000_journal_due_date` (hanya menambah satu kolom). Jalankan
+  `npx prisma migrate deploy` SEBELUM deploy; tanpa kolom ini seluruh laporan error. `engine.ts` tidak berubah.
+
 ## 17 Desember 2026: nota wajib
 
 - Owner bisa mengatur **Nota wajib mulai** di Pengaturan. Pengeluaran mulai nominal itu tidak bisa disimpan tanpa nomor

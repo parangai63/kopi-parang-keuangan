@@ -5,6 +5,7 @@ import * as daily from "../services/dailySalesService";
 import * as journal from "../services/journalService";
 import * as assets from "../services/assetService";
 import * as closing from "../services/closingService";
+import * as partyBalance from "../services/partyBalanceService";
 import * as reconciliation from "../services/reconciliationService";
 import { todayJakarta } from "../utils/dates";
 import { badRequest } from "../utils/httpError";
@@ -71,6 +72,11 @@ export async function postReconciliation(req: Request, res: Response) {
 }
 export async function postReconciliationVoid(req: Request, res: Response) {
   res.json(await reconciliation.voidReconciliation(req.user!, intParam(req.params.id, "ID")));
+}
+
+// ---------- utang & piutang per pihak ----------
+export async function getPartyBalances(req: Request, res: Response) {
+  res.json(await partyBalance.listPartyBalances(req.query.date ? String(req.query.date) : todayJakarta()));
 }
 
 // ---------- aset tetap ----------
