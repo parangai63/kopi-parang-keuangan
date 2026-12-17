@@ -3,7 +3,7 @@ import { closingApi } from "../api";
 import { useApi } from "../utils/useApi";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import { acct, BULAN, num, tgl } from "../utils/format";
+import { acct, BULAN, num, rp, tgl } from "../utils/format";
 import { CalcList, CheckList, ErrorBox, Field, Loading, PageHeader, Panel, Pill, statusTone } from "../components/ui";
 import MoneyInput from "../components/MoneyInput";
 import OpsHistory from "../components/closing/OpsHistory";
@@ -137,6 +137,11 @@ export default function ClosingPage() {
               <label className="check">
                 <input type="checkbox" checked={ack.recurring} onChange={(e) => setAck({ ...ack, recurring: e.target.checked })} /> Gaji, sewa, listrik, air, dan internet bulan {nm} sudah dicatat
               </label>
+              {!!p.missingReceipts?.count && (
+                <p className="note warn-text" style={{ marginTop: 8 }}>
+                  {p.missingReceipts.count} pengeluaran {nm} ({rp(p.missingReceipts.amount)}) belum ada notanya. Lihat di menu Jurnal, filter Nota.
+                </p>
+              )}
             </Step>
             <Step title="Isi data setoran PBJT (SSPD)">
               <form className="f" onSubmit={(e: FormEvent) => { e.preventDefault(); run(() => closingApi.saveTax(m, tax), `Data SSPD ${nm} tersimpan.`); }}>

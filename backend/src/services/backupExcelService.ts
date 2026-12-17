@@ -50,6 +50,7 @@ async function yearMeta(s: Setting, firstYear: number, generatedAt: string): Pro
   return {
     businessName: s.businessName,
     revenueTarget: toNum0(s.revenueTarget),
+    receiptRequiredFrom: toNum0(s.receiptRequiredFrom),
     limits: {
       foodCost: decToNum(s.foodCostLimit), payroll: decToNum(s.payrollLimit), occupancy: decToNum(s.occupancyLimit),
       primeCost: decToNum(s.primeCostLimit), netMargin: decToNum(s.netMarginTarget),

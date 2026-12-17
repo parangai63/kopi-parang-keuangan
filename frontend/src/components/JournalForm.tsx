@@ -2,7 +2,8 @@ import { FormEvent, useEffect, useState } from "react";
 import { journalApi, JournalInput, masterApi } from "../api";
 import { PARTY_TYPE_OPTIONS } from "../utils/options";
 import Select from "./Select";
-import { todayJakarta } from "../utils/format";
+import { rp, todayJakarta } from "../utils/format";
+import { expectsReceipt } from "../utils/receipt";
 import { useAuth } from "../context/AuthContext";
 import { ErrorBox, Field, Loading, Panel } from "./ui";
 import MoneyInput from "./MoneyInput";
@@ -24,11 +25,13 @@ const EMPTY = (fiscalYear?: number): JournalInput => ({
  * Dengan `editId`, form memuat jurnal itu dan menyimpan lewat PUT (nomor bukti tetap).
  * Validasi utama dicek di server; di sini hanya pemeriksaan cepat agar pesan muncul lebih awal. */
 export default function JournalForm({
-  accounts, events, parties, editId, onMasterChanged, onSaved, onCancel,
+  accounts, events, parties, receiptRequiredFrom, editId, onMasterChanged, onSaved, onCancel,
 }: {
   accounts: Account[];
   events: EventItem[];
   parties: Party[];
+  /** nota wajib mulai nominal ini; 0 = tidak wajib */
+  receiptRequiredFrom: number;
   editId?: number;
   /** dipanggil setelah akun/event/pihak baru ditambah dari dropdown, supaya daftarnya dimuat ulang */
   onMasterChanged?: () => void;
@@ -43,7 +46,7 @@ export default function JournalForm({
   const [loadErr, setLoadErr] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const set = (patch: Partial<JournalInput>) => setV((s) => ({ ...s, ...patch }));
+  const set = (patch: Partial<JournalInput>) => { setErr(""); setV((s) => ({ ...s, ...patch })); };
 
   async function load() {
     if (!editId) return;
@@ -83,6 +86,9 @@ export default function JournalForm({
     }
   }
 
+  const needsReceipt = receiptRequiredFrom > 0 && (v.amount ?? 0) >= receiptRequiredFrom
+    && expectsReceipt(accounts.find((a) => a.id === v.debitAccountId), accounts.find((a) => a.id === v.creditAccountId));
+
   const title = editId ? `Ubah transaksi ${voucherNo}` : "Transaksi baru";
   const hint = editId
     ? "Nomor bukti tetap. Perubahan tercatat di jejak audit beserta nilai sebelumnya."
@@ -112,7 +118,7 @@ export default function JournalForm({
             <Field label="Keterangan" className="wide">
               <input autoComplete="off" value={v.description} onChange={(e) => set({ description: e.target.value })} placeholder="mis. Belanja susu fresh milk 2 karton" />
             </Field>
-            <Field label="No. nota">
+            <Field label={needsReceipt ? "No. nota (wajib)" : "No. nota"}>
               <input autoComplete="off" value={v.receiptNo} onChange={(e) => set({ receiptNo: e.target.value })} placeholder="sama dengan di Parang-ops" />
             </Field>
             <Field label="Tag event">
@@ -164,6 +170,12 @@ export default function JournalForm({
               />
             </Field>
           </fieldset>
+          {needsReceipt && !v.receiptNo.trim() && (
+            <p className="note warn-text">
+              Pengeluaran mulai {rp(receiptRequiredFrom)} wajib ada nomor notanya. Kalau memang tidak ada, tulis "tanpa nota" dan
+              alasannya, mis. "tanpa nota, belanja di pasar".
+            </p>
+          )}
           {err && <div role="alert" className="err">{err}</div>}
           <div className="btns">
             <button className="btn" type="submit" disabled={busy}>{busy ? "Menyimpan…" : editId ? "Simpan perubahan" : "Simpan transaksi"}</button>

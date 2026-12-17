@@ -5,6 +5,7 @@ import { LedgerEntry } from "../engine/types";
 import { badRequest, notFound } from "../utils/httpError";
 import { fromISODate, monthOf, toISODate } from "../utils/dates";
 import { parseAmount, toNum0 } from "../utils/money";
+import { expectsReceipt, hasReceipt } from "../utils/receipt";
 import { assertDateOpen, getActiveSettings } from "./settingsService";
 import { computeLedger } from "./ledgerService";
 import { logAudit } from "./auditService";
@@ -15,18 +16,33 @@ export interface JournalFilters {
   account?: string;
   event?: string;
   kind?: "UMUM" | "AUTO";
+  /** hanya pengeluaran yang belum ada notanya */
+  missingReceipt?: boolean;
   page?: number;
   pageSize?: number;
+}
+
+/** Pengeluaran UMUM mulai batas nota wajib (0 = semua nominal) yang nomor notanya kosong. */
+export async function missingReceiptTest(limit: number): Promise<(j: LedgerEntry) => boolean> {
+  const accounts = await prisma.account.findMany({ select: { name: true, code: true, group: true, cashCategory: true } });
+  const byName = new Map(accounts.map((a) => [a.name, a]));
+  return (j) => {
+    const debit = byName.get(j.debit), credit = byName.get(j.credit);
+    return j.kind === "UMUM" && j.amount >= limit && !hasReceipt(j.receiptNo) && !!debit && !!credit && expectsReceipt(debit, credit);
+  };
 }
 
 /** Daftar jurnal = jurnal UMUM dari database + jurnal sistem yang dihitung ulang mesin. */
 export async function listJournal(f: JournalFilters) {
   const { result } = await computeLedger();
+  const receiptRequiredFrom = toNum0((await getActiveSettings()).receiptRequiredFrom);
+  const isMissing = await missingReceiptTest(receiptRequiredFrom);
   let rows: LedgerEntry[] = result.manualJournal.concat(result.autoJournal).filter((j) => j.year === result.year);
   if (f.month) rows = rows.filter((j) => j.month === f.month);
   if (f.account) rows = rows.filter((j) => j.debit === f.account || j.credit === f.account);
   if (f.event) rows = rows.filter((j) => j.event === f.event);
   if (f.kind) rows = rows.filter((j) => (f.kind === "UMUM" ? j.kind === "UMUM" : j.kind !== "UMUM"));
+  if (f.missingReceipt) rows = rows.filter(isMissing);
   if (f.q) {
     const q = f.q.toLowerCase();
     rows = rows.filter((j) => `${j.description} ${j.voucherNo} ${j.party} ${j.receiptNo}`.toLowerCase().includes(q));
@@ -44,7 +60,8 @@ export async function listJournal(f: JournalFilters) {
     totalAmount: rows.reduce((s, j) => s + j.amount, 0),
     page,
     pageSize,
-    rows: rows.slice((page - 1) * pageSize, page * pageSize),
+    receiptRequiredFrom,
+    rows: rows.slice((page - 1) * pageSize, page * pageSize).map((j) => ({ ...j, missingReceipt: isMissing(j) })),
   };
 }
 
@@ -73,6 +90,11 @@ async function validate(input: JournalInput) {
   const amount = parseAmount(input.amount, "Nominal", { positive: true })!;
   const description = (input.description ?? "").trim();
   if (!description) throw badRequest("Isi keterangan agar transaksi mudah dicari nanti.");
+  const limit = s.receiptRequiredFrom;
+  const debit = accounts.find((a) => a.id === debitId)!, credit = accounts.find((a) => a.id === creditId)!;
+  if (limit > 0n && amount >= limit && expectsReceipt(debit, credit) && !hasReceipt(input.receiptNo)) {
+    throw badRequest(`Pengeluaran mulai Rp ${toNum0(limit).toLocaleString("id-ID")} wajib diisi nomor notanya. Kalau memang tidak ada, tulis "tanpa nota" dan alasannya.`);
+  }
   return {
     date, debitId, creditId, amount, description,
     receiptNo: input.receiptNo?.trim() || null,

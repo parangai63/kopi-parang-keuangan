@@ -40,6 +40,7 @@ export async function getJournal(req: Request, res: Response) {
       account: q.account ? String(q.account) : undefined,
       event: q.event ? String(q.event) : undefined,
       kind: q.kind === "UMUM" || q.kind === "AUTO" ? q.kind : undefined,
+      missingReceipt: q.receipt === "missing",
       page: optInt(q.page),
       pageSize: optInt(q.pageSize),
     }),

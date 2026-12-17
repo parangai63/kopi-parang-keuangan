@@ -27,7 +27,7 @@ async function fetchAllRows(f: Parameters<typeof journalApi.list>[0]) {
 export default function JournalPage() {
   const { user } = useAuth();
   const toast = useToast();
-  const [f, setF] = useState({ q: "", month: "" as number | "", account: "", event: "", kind: "" });
+  const [f, setF] = useState({ q: "", month: "" as number | "", account: "", event: "", kind: "", receipt: "" });
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   // null = form tertutup, "new" = transaksi baru, angka = id jurnal yang diedit.
@@ -152,6 +152,7 @@ export default function JournalPage() {
           accounts={accounts.data}
           events={events.data ?? []}
           parties={parties.data ?? []}
+          receiptRequiredFrom={d?.receiptRequiredFrom ?? 0}
           editId={form === "new" ? undefined : form}
           onMasterChanged={() => { accounts.reload(); events.reload(); parties.reload(); }}
           onCancel={closeForm}
@@ -196,6 +197,17 @@ export default function JournalPage() {
             ariaLabel="Filter jenis jurnal"
           />
         </Field>
+        <Field label="Nota">
+          <Select
+            value={f.receipt}
+            options={[{ value: "missing", label: "Belum ada nota" }]}
+            onChange={(v) => setFilter({ receipt: v })}
+            placeholder="Semua"
+            allowEmpty
+            searchable={false}
+            ariaLabel="Filter nota"
+          />
+        </Field>
       </div>
       {list.loading ? (
         <Loading />
@@ -234,7 +246,8 @@ export default function JournalPage() {
                     {j.description}
                     {j.event && <> <Pill tone="tag">{j.event}</Pill></>}
                     {j.party && <span className="note"> · {j.party}</span>}
-                    {j.receiptNo && <span className="note"> · nota {j.receiptNo}</span>}
+                    {j.receiptNo && <span className="note"> · {/^\s*tanpa nota/i.test(j.receiptNo) ? "" : "nota "}{j.receiptNo}</span>}
+                    {j.missingReceipt && (d.receiptRequiredFrom > 0 || f.receipt) && <> <Pill tone="wait">belum ada nota</Pill></>}
                   </td>
                   {canEdit && (
                     <td className="act">

@@ -4,9 +4,10 @@ import { SessionUser } from "../middleware/auth";
 import { BULAN } from "../engine/engine";
 import { badRequest, locked } from "../utils/httpError";
 import { fromISODate, toISODate, todayJakarta } from "../utils/dates";
-import { parseAmount, toNum } from "../utils/money";
+import { parseAmount, toNum, toNum0 } from "../utils/money";
 import { assertMonthOpen, getActiveSettings, getLatestSettings, getSettingsForYear } from "./settingsService";
 import { computeLedger } from "./ledgerService";
+import { missingReceiptTest } from "./journalService";
 import { logAudit } from "./auditService";
 
 // ---------- antar tahun buku ----------
@@ -100,12 +101,16 @@ export async function closingPreview() {
   const notOkDays = R.days
     .filter((d) => d.month === next && d.calc.totalPos > 0 && d.calc.status !== "OK")
     .map((d) => ({ date: d.date, status: d.calc.status }));
+  const isMissing = await missingReceiptTest(toNum0(s.receiptRequiredFrom));
+  const noReceipt = R.manualJournal.filter((j) => j.month === next && j.year === s.fiscalYear && isMissing(j));
   return {
     year: s.fiscalYear,
     closedMonth: s.closedMonth,
     nextMonth: next,
     lastDate: `${s.fiscalYear}-${String(next).padStart(2, "0")}-${new Date(Date.UTC(s.fiscalYear, next, 0)).getUTCDate()}`,
     notOkDays,
+    // Pengingat saja: tidak menghalangi tutup buku.
+    missingReceipts: { count: noReceipt.length, amount: noReceipt.reduce((a, j) => a + j.amount, 0) },
     opsFigures: ops
       ? { stockValue: toNum(ops.stockValue), purchasesTotal: toNum(ops.purchasesTotal), salesTotal: toNum(ops.salesTotal), note: ops.note }
       : null,

@@ -56,7 +56,7 @@ export interface JournalDetail {
 }
 
 export const journalApi = {
-  list: (f: { q?: string; month?: number | ""; account?: string; event?: string; kind?: string; page?: number; pageSize?: number }) =>
+  list: (f: { q?: string; month?: number | ""; account?: string; event?: string; kind?: string; receipt?: string; page?: number; pageSize?: number }) =>
     api<JournalPage>(`/journal${qs(f)}`),
   get: (id: number) => api<JournalDetail>(`/journal/${id}`),
   create: (body: JournalInput) => api<{ id: number; voucherNo: string }>("/journal", { method: "POST", body: clean(body) }),

@@ -14,6 +14,7 @@ import { CellValue, Row, Sheet, Workbook, colNum, translateFormula } from "./xls
 export interface BackupYearMeta {
   businessName: string;
   revenueTarget: number;
+  receiptRequiredFrom: number;
   limits: { foodCost: number; payroll: number; occupancy: number; primeCost: number; netMargin: number };
   /** per kode akun */
   accountMeta: Record<string, { reportLine: string | null; description: string | null; isActive?: boolean }>;
@@ -495,6 +496,7 @@ function addAppendices(wb: Workbook, input: EngineInput, meta: BackupYearMeta) {
   const S = input.settings;
   let r = table(L, 4, "Pengaturan tambahan", ["Parameter", "Nilai"], ["t", "n"], [
     ["Batas selisih tunai (status Omzet Harian)", S.cashDiffThreshold],
+    ["Nota wajib mulai (0 = tidak wajib)", meta.receiptRequiredFrom],
     ["Toleransi selisih pembelian Parang-ops", `${+(S.opsPurchaseTolerancePct * 100).toFixed(2)}%`],
     ["Toleransi selisih penjualan Parang-ops", `${+(S.opsSalesTolerancePct * 100).toFixed(2)}%`],
   ]);

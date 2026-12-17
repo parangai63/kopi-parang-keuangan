@@ -104,12 +104,12 @@ Ada 8 modul input dan 11 modul laporan. Hampir setiap modul punya padanan sheet 
 | Modul | Sheet acuan | Fitur utama |
 | --- | --- | --- |
 | Omzet Harian | OMZET HARIAN | Satu baris per tanggal. Input angka laporan tutup kasir Majoo (tunai, EDC/QRIS), setoran tunai shift 1 dan 2, settlement EDC, compliment, bill owner, produk terjual, jumlah transaksi. Bon karyawan diisi per orang (pilih nama dari Pihak, isi nominal). Status per hari dihitung otomatis. Tampilan kalender bulanan dengan warna status. Mulai Desember 2026 setiap tanggal diisi per shift: shift 1 dan shift 2 punya angka, bon, selisih, omzet bersih, dan status sendiri, ditampilkan berdampingan dengan total hari (Logika 1). |
-| Jurnal | JURNAL | Form satu transaksi: tanggal, akun debet, akun kredit (dropdown dari daftar akun), nominal, keterangan, nomor nota, tag event, pihak. Nomor bukti otomatis (JU-0001 dst). Tombol cepat Pindah kas, Prive, Setoran modal, dan Bayar gaji: pengguna memilih kasnya, akun debet/kredit diisi aplikasi; gaji yang dipotong bon disimpan sekaligus sebagai dua jurnal (Beban Gaji / Kas dan Beban Gaji / Piutang Lainnya). Filter per bulan, akun, event, jenis. Lampiran foto nota (opsional, fase 4). |
+| Jurnal | JURNAL | Form satu transaksi: tanggal, akun debet, akun kredit (dropdown dari daftar akun), nominal, keterangan, nomor nota, tag event, pihak. Nomor bukti otomatis (JU-0001 dst). Tombol cepat Pindah kas, Prive, Setoran modal, dan Bayar gaji: pengguna memilih kasnya, akun debet/kredit diisi aplikasi; gaji yang dipotong bon disimpan sekaligus sebagai dua jurnal (Beban Gaji / Kas dan Beban Gaji / Piutang Lainnya). Filter per bulan, akun, event, jenis, dan pengeluaran yang belum ada notanya (Logika 17). Lampiran foto nota (opsional, fase 4). |
 | Cocokkan Saldo | (baru) | Per akun kas dan tanggal: saldo menurut aplikasi, saldo sebenarnya (mutasi bank atau hitung fisik), selisih, dan penjelasannya. Riwayat bisa diekspor. |
 | Aset Tetap | ASET TETAP | Nama aset, tanggal perolehan, harga, masa manfaat (tahun). Jadwal penyusutan per bulan dan nilai buku tampil otomatis. |
 | Pihak | (baru) | Daftar karyawan dan supplier. Ejaan nama harus sama dengan master Staff dan Suppliers di Parang-ops. Dipakai untuk bon karyawan, utang/piutang, dan pihak di jurnal. |
 | Daftar Akun | AKUN | Kode, nama, kelompok, pos laporan, saldo normal, kategori arus kas, baris arus kas, saldo awal, rincian saldo awal per pihak. |
-| Pengaturan | PENGATURAN | Nama usaha, tahun buku, bulan tutup buku, tarif PBJT, harga termasuk pajak (ya/tidak), akui estimasi PBJT kurang bayar (ya/tidak), target omzet, batas rasio biaya, batas selisih tunai, toleransi cek Parang-ops. |
+| Pengaturan | PENGATURAN | Nama usaha, tahun buku, bulan tutup buku, tarif PBJT, harga termasuk pajak (ya/tidak), akui estimasi PBJT kurang bayar (ya/tidak), target omzet, batas rasio biaya, batas selisih tunai, batas nota wajib, toleransi cek Parang-ops. |
 | Tutup Buku | (baru) | Wizard bulanan: cek status omzet harian, konfirmasi tagihan rutin, input SSPD PBJT, input 3 angka dari Parang-ops, pratinjau jurnal otomatis, cek kesehatan data, kunci bulan. Riwayat cek dengan Parang-ops per bulan. |
 
 ### Modul laporan (hanya baca, bisa diekspor)
@@ -136,7 +136,7 @@ Semua nominal disimpan sebagai bilangan bulat Rupiah (`BIGINT`), bukan desimal a
 
 | Tabel | Kolom penting | Catatan |
 | --- | --- | --- |
-| `settings` | business\_name, fiscal\_year, closed\_month (1–12), pbjt\_rate, price\_includes\_tax (bool), accrue\_pbjt (bool), revenue\_target, food\_cost\_limit, payroll\_limit, occupancy\_limit, prime\_cost\_limit, net\_margin\_target, cash\_diff\_threshold (default 50.000), ops\_purchase\_tolerance\_pct (default 5%), ops\_sales\_tolerance\_pct (default 2%) | Satu baris per tahun buku. |
+| `settings` | business\_name, fiscal\_year, closed\_month (1–12), pbjt\_rate, price\_includes\_tax (bool), accrue\_pbjt (bool), revenue\_target, food\_cost\_limit, payroll\_limit, occupancy\_limit, prime\_cost\_limit, net\_margin\_target, cash\_diff\_threshold (default 50.000), receipt\_required\_from (default 0 = nota tidak wajib), ops\_purchase\_tolerance\_pct (default 5%), ops\_sales\_tolerance\_pct (default 2%) | Satu baris per tahun buku. |
 | `accounts` | code (unik), name (unik), group (ASET, LIABILITAS, EKUITAS, PENDAPATAN, BEBAN), report\_line, normal\_side (D/K), cash\_category (KAS, OPERASI, INVESTASI, PENDANAAN, NONKAS), cash\_flow\_line (OP1–OP7, IN1, FN1–FN3), opening\_balance, description, is\_active | Data awal: 35 akun dari sheet AKUN (lihat Lampiran). Akun yang sudah dipakai tidak boleh dihapus, hanya dinonaktifkan. |
 | `opening_balance_details` | account\_id, party\_id, amount | Rincian saldo awal piutang dan utang per pihak. |
 | `parties` | name (unik), type (karyawan, supplier, pemberi pinjaman, owner, lainnya), is\_active | Pengganti kolom "Sub Akun / Pihak" yang sekarang diketik bebas. Ejaan nama sama dengan master Parang-ops; tidak ada ID atau tabel bersama. |
@@ -320,6 +320,13 @@ Akun pendapatan dibaca sebagai −mutasi, akun beban sebagai +mutasi.
 - Selisih = saldo sebenarnya − saldo menurut aplikasi. Penjelasan wajib bila selisih bukan 0.
 - Catatan ini tidak membuat jurnal dan tidak mengubah laporan. Bila transaksi diubah sesudahnya, riwayat menampilkan saldo dan selisih yang sekarang.
 - Tanggal harus di tahun buku yang dilihat dan tidak melewati hari ini; bulan yang sudah ditutup boleh.
+
+### 17. Nota wajib
+
+- Owner mengisi batas nominal di Pengaturan (`receipt_required_from`; 0 = tidak wajib). Jurnal UMUM yang disimpan atau diubah dengan nominal ≥ batas ditolak bila nomor notanya kosong.
+- Berlaku untuk akun debet beban dan pembelian barang (Inventori, Perlengkapan, Beban Dibayar di Muka, Peralatan), bila akun kreditnya kas atau utang. Tidak berlaku untuk gaji, prive, pindah kas, piutang, dan pelunasan utang.
+- Bila memang tidak ada nota, tulis "tanpa nota" beserta alasannya; tanda seperti "-" atau "tanpa nota" saja ditolak.
+- Jurnal lama tidak diubah. Filter "Belum ada nota" di Jurnal menampilkan pengeluaran yang notanya kosong (batas 0 = semua nominal), dan Tutup Buku mengingatkan jumlahnya tanpa menghalangi.
 
 ## Alur kerja
 

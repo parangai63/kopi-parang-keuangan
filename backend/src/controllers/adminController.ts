@@ -99,6 +99,7 @@ export async function putSettings(req: Request, res: Response) {
   if (b.accruePbjt !== undefined) data.accruePbjt = Boolean(b.accruePbjt);
   if (b.revenueTarget !== undefined) data.revenueTarget = parseAmount(b.revenueTarget, "Target omzet");
   if (b.cashDiffThreshold !== undefined) data.cashDiffThreshold = parseAmount(b.cashDiffThreshold, "Batas selisih tunai");
+  if (b.receiptRequiredFrom !== undefined) data.receiptRequiredFrom = parseAmount(b.receiptRequiredFrom, "Batas nota wajib");
   const after = await prisma.setting.update({ where: { id: before.id }, data: { ...data, updatedById: req.user!.id } });
   await logAudit(prisma, { userId: req.user!.id, tableName: "settings", recordId: after.id, action: "UPDATE", before, after });
   res.json(serializeSettings(after));

@@ -1,5 +1,13 @@
 # Perubahan
 
+## 17 Desember 2026: nota wajib
+
+- Owner bisa mengatur **Nota wajib mulai** di Pengaturan. Pengeluaran mulai nominal itu tidak bisa disimpan tanpa nomor
+  nota atau "tanpa nota" beserta alasannya. Bawaan 0 = tidak wajib, jadi perilaku lama tidak berubah.
+- Filter **Belum ada nota** di Jurnal, dan pengingat jumlahnya di Tutup Buku (tidak menghalangi).
+- **Perlu migrasi** `20261218000000_receipt_required_from` (hanya menambah satu kolom). Jalankan
+  `npx prisma migrate deploy` SEBELUM deploy; tanpa kolom ini seluruh aplikasi error. `engine.ts` tidak berubah.
+
 ## 17 Desember 2026: Cocokkan Saldo
 
 - Menu baru **Cocokkan Saldo**: bandingkan Kas Tunai, Kas Bank, dan Kas Warung di aplikasi dengan uang sebenarnya,

@@ -35,6 +35,8 @@ export interface Settings {
   primeCostLimit: number;
   netMarginTarget: number;
   cashDiffThreshold: number;
+  /** nota wajib untuk pengeluaran mulai nominal ini; 0 = tidak wajib */
+  receiptRequiredFrom: number;
   opsPurchaseTolerancePct: number;
   opsSalesTolerancePct: number;
 }
@@ -181,7 +183,8 @@ export interface JournalPage {
   totalAmount: number;
   page: number;
   pageSize: number;
-  rows: LedgerEntry[];
+  receiptRequiredFrom: number;
+  rows: (LedgerEntry & { missingReceipt: boolean })[];
 }
 
 export interface ProfitLoss {
@@ -489,6 +492,7 @@ export interface ClosingPreview {
   nextMonth: number | null;
   lastDate?: string;
   notOkDays?: { date: string; status: DayStatus }[];
+  missingReceipts?: { count: number; amount: number };
   opsFigures?: { stockValue: number | null; purchasesTotal: number | null; salesTotal: number | null; note: string | null } | null;
   taxFiling?: { reportedRevenue: number | null; pbjtPaid: number | null; sspdNo: string | null; filedOn: string | null } | null;
   opsCheck?: OpsCheckMonth;

@@ -56,6 +56,7 @@ export default function SettingsPage() {
                 <Field label="Nama usaha"><input value={s.businessName} onChange={(e) => setS({ ...s, businessName: e.target.value })} /></Field>
                 <Field label="Target omzet bulanan"><MoneyInput value={s.revenueTarget} disabled={!canEdit} onChange={(v) => setS({ ...s, revenueTarget: v ?? 0 })} /></Field>
                 <Field label="Batas selisih tunai per hari"><MoneyInput value={s.cashDiffThreshold} disabled={!canEdit} onChange={(v) => setS({ ...s, cashDiffThreshold: v ?? 0 })} /></Field>
+                <Field label="Nota wajib mulai (0 = tidak wajib)"><MoneyInput value={s.receiptRequiredFrom} disabled={!canEdit} onChange={(v) => setS({ ...s, receiptRequiredFrom: v ?? 0 })} /></Field>
                 {PCT_FIELDS.map(([k, label]) => (
                   <Field key={k} label={`${label} (%)`}>
                     <input

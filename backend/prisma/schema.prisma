@@ -85,6 +85,8 @@ model Setting {
   primeCostLimit          Decimal  @default(0.65) @map("prime_cost_limit") @db.Decimal(6, 4)
   netMarginTarget         Decimal  @default(0.10) @map("net_margin_target") @db.Decimal(6, 4)
   cashDiffThreshold       BigInt   @default(50000) @map("cash_diff_threshold")
+  /// Nota wajib untuk pengeluaran mulai nominal ini; 0 = tidak wajib.
+  receiptRequiredFrom     BigInt   @default(0) @map("receipt_required_from")
   opsPurchaseTolerancePct Decimal  @default(0.05) @map("ops_purchase_tolerance_pct") @db.Decimal(6, 4)
   opsSalesTolerancePct    Decimal  @default(0.02) @map("ops_sales_tolerance_pct") @db.Decimal(6, 4)
   updatedById             Int?     @map("updated_by")

@@ -7,6 +7,7 @@ import { computeProvisional } from "../src/engine/provisional";
 import { cashBalanceAt } from "../src/engine/cashBalance";
 import type { EngineInput } from "../src/engine/types";
 import { compareWithMutasi, readExcelV2 } from "../prisma/excelData";
+import { expectsReceipt, hasReceipt } from "../src/utils/receipt";
 
 const fmt = (n: number) => new Intl.NumberFormat("id-ID").format(n);
 let fail = 0;
@@ -166,6 +167,16 @@ const zeroCash = { ...sp, accounts: sp.accounts.map((a) => (a.cashCategory === "
 const warnsCash = (p: typeof P15) => p.provisional.notes.some((n) => n.startsWith("Saldo awal kas"));
 flag("Saldo awal kas Rp 0 diingatkan, saldo terisi tidak", warnsCash(computeProvisional(zeroCash, "2026-09-15", "2026-12-16")) && !warnsCash(P15));
 for (const n of P15.provisional.notes) console.log(`INFO  ${n}`);
+
+console.log("\n== Skenario: nota wajib ==");
+const acct = (name: string) => readExcelV2().input.accounts.find((a) => a.name === name)!;
+const needs = (d: string, c: string) => expectsReceipt(acct(d), acct(c));
+for (const [d, c] of [["Biaya Bahan Baku", "Kas Bank"], ["Biaya Bahan Baku", "Utang Usaha Lancar"], ["Peralatan", "Kas Bank"], ["Beban Dibayar di Muka", "Kas Bank"]])
+  flag(`${d} / ${c}: perlu nota`, needs(d, c));
+for (const [d, c] of [["Beban Gaji", "Kas Bank"], ["Prive", "Kas Bank"], ["Kas Bank", "Kas Tunai"], ["Utang Usaha Lancar", "Kas Bank"], ["Piutang Lainnya", "Kas Tunai"], ["Kas Bank", "Ekuitas Kopi Parang"], ["Biaya Sewa Tempat", "Beban Dibayar di Muka"]])
+  flag(`${d} / ${c}: tidak perlu nota`, !needs(d, c));
+flag("Nota kosong, '-', dan 'tanpa nota' tanpa alasan dianggap belum ada", ![null, "", " - ", "tanpa nota", "Tanpa nota:"].some(hasReceipt));
+flag("Nomor nota atau 'tanpa nota' beserta alasan diterima", ["6/12/26", "NB-01", "tanpa nota, pasar"].every(hasReceipt));
 
 console.log(fail ? `\n${fail} angka tidak cocok.` : "\nSemua angka cocok dengan Excel v2, dan skenario Parang-ops & tahun baru lolos.");
 process.exit(fail ? 1 : 0);
