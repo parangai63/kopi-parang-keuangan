@@ -1,5 +1,11 @@
 # Perubahan
 
+## 17 Desember 2026: pelunasan supplier di Arus Kas
+
+- Pelunasan Utang Usaha tidak lagi selalu masuk "beban operasional lainnya", tetapi mengikuti asal tagihannya (bahan baku,
+  gaji, alat, dan seterusnya). Total arus kas dan laporan lain tidak berubah. Pilih pihak yang sama saat membeli dan melunasi.
+- `engine.ts` berubah (angka patokan tetap). Tidak perlu migrasi.
+
 ## 17 Desember 2026: utang & piutang per pihak
 
 - Menu baru **Utang & Piutang**: sisa per supplier, karyawan, atau pemberi pinjaman, rincian tagihannya, dan jatuh tempo.

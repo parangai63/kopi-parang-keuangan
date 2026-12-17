@@ -20,7 +20,7 @@ const PARTY_TYPES = Object.values(PartyType) as string[];
 export async function listAccounts() {
   const s = await getActiveSettings();
   const firstYear = await getFirstFiscalYear();
-  const carried = s.fiscalYear > firstYear ? await openingFromPreviousYear(prisma, s.fiscalYear) : null;
+  const carried = s.fiscalYear > firstYear ? (await openingFromPreviousYear(prisma, s.fiscalYear)).balances : null;
   const rows = await prisma.account.findMany({
     orderBy: { code: "asc" },
     include: { _count: { select: { journalLines: true } } },

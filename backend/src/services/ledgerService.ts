@@ -2,7 +2,7 @@ import { Prisma, Setting } from "@prisma/client";
 import prisma from "../prismaClient";
 import { BULAN, carryForwardOpening, compute } from "../engine/engine";
 import { computeProvisional, Provisional } from "../engine/provisional";
-import { EngineInput, EngineResult } from "../engine/types";
+import { EngineInput, EngineResult, OpenPayable } from "../engine/types";
 import { fromISODate, monthOf, toISODate, todayJakarta, yearOf } from "../utils/dates";
 import { badRequest } from "../utils/httpError";
 import { toNum, toNum0 } from "../utils/money";
@@ -57,7 +57,7 @@ export async function loadEngineInput(db: Db = prisma, settingsArg?: Setting, cl
       cashCategory: a.cashCategory,
       cashFlowLine: a.cashFlowLine,
       // Tahun pertama: saldo awal yang diinput di Daftar Akun. Tahun berikutnya: saldo akhir tahun sebelumnya.
-      openingBalance: opening ? opening[a.name] ?? 0 : toNum0(a.openingBalance),
+      openingBalance: opening ? opening.balances[a.name] ?? 0 : toNum0(a.openingBalance),
     })),
     // Tanggal per shift masuk sebagai gabungan kedua shift (+ rincian shift untuk calcDay).
     daily: daily.map((d) => toEngineDay(toISODate(d.date), d)),
@@ -98,6 +98,7 @@ export async function loadEngineInput(db: Db = prisma, settingsArg?: Setting, cl
         { stockValue: toNum(o.stockValue), purchasesTotal: toNum(o.purchasesTotal), salesTotal: toNum(o.salesTotal) },
       ]),
     ),
+    openPayables: opening?.openPayables,
   };
 }
 
@@ -107,11 +108,11 @@ export async function loadEngineInput(db: Db = prisma, settingsArg?: Setting, cl
  * Tahun Y−1 dihitung s.d. Desember walau belum semua bulannya ditutup: selama itu saldo awal Y bersifat sementara,
  * dan bulan di tahun Y tidak bisa ditutup sebelum Desember Y−1 ditutup (closingService).
  */
-export async function openingFromPreviousYear(db: Db, year: number): Promise<Record<string, number>> {
+export async function openingFromPreviousYear(db: Db, year: number): Promise<{ balances: Record<string, number>; openPayables: OpenPayable[] }> {
   const prev = await getSettingsForYear(year - 1, db);
   if (!prev) throw new Error(`Tahun buku ${year - 1} tidak ditemukan; saldo awal ${year} tidak bisa dihitung.`);
   const { result } = await computeLedger(db, { settings: prev, closedMonth: 12 });
-  return carryForwardOpening(result);
+  return { balances: carryForwardOpening(result), openPayables: result.openPayables };
 }
 
 /** Hitung semua laporan untuk tahun buku aktif. */

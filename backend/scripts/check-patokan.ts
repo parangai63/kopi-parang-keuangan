@@ -207,5 +207,27 @@ const carried = partyBalancesAt(nextYear, carryForwardParties(pr), "2027-01-31")
 flag("Tahun berikutnya: sisa dan jatuh tempo per pihak terbawa", JSON.stringify(carried.map((r) => [r.party, r.balance])) === JSON.stringify(pr.map((r) => [r.party, r.balance]))
   && carried.find((r) => r.party === "Toko A")!.items[0].dueDate === "2026-02-15");
 
+console.log("\n== Skenario: pelunasan Utang Usaha di arus kas ==");
+// Data Excel: Utang Usaha berisi gaji supervisor (dicicil Jan–Jun, dibayar Juli) dan titipan gaji yang masuk lewat kas.
+check("Juli: pelunasan gaji masuk baris gaji", R.cashFlowLines.OP4[7], sumJournalCash(7, "Beban Gaji") - 6000000);
+check("Total operasi Juli tidak berubah", R.cashFlow[7].closing - R.cashFlow[7].opening, R.cashFlow[7].netChange);
+function sumJournalCash(m: number, name: string) {
+  const kas = new Set(R.accounts.filter((a) => a.cashCategory === "KAS").map((a) => a.name));
+  return R.allJournal.filter((j) => j.month === m).reduce((s, j) => s + (j.debit === name && kas.has(j.credit) ? -j.amount : j.credit === name && kas.has(j.debit) ? j.amount : 0), 0);
+}
+const cf = (journal: EngineInput["journal"], extra: Partial<EngineInput> = {}) =>
+  compute({ ...small, settings: { ...small.settings, closedMonth: 12 }, assets: [], taxFilings: {}, ops: {}, journal, ...extra });
+const BB = "Biaya Bahan Baku";
+const c1 = cf([jr("2026-02-01", BB, UU, 1000, "Toko A"), jr("2026-02-01", "Beban Gaji", UU, 400, "Budi"), jr("2026-02-02", "Peralatan", UU, 300, "Toko A"),
+  jr("2026-03-01", UU, "Kas Bank", 1200, "Toko A"), jr("2026-03-01", UU, "Kas Bank", 400, "Budi"), jr("2026-03-02", UU, "Kas Bank", 50, "Toko C"),
+  jr("2026-03-03", UU, BB, 60, "Toko A")]);
+check("Utang bahan lunas → bahan baku", c1.cashFlowLines.OP3[3], -1000);
+check("Utang alat lunas → investasi", c1.cashFlowLines.IN1[3], -200);
+check("Utang gaji lunas → gaji", c1.cashFlowLines.OP4[3], -400);
+check("Tanpa tagihan → beban lainnya", c1.cashFlowLines.OP6[3], -50);
+check("Retur mengurangi sisa tagihan", c1.openPayables.reduce((s, o) => s + o.amount, 0), 40);
+const c2 = cf([jr("2027-01-05", UU, "Kas Bank", 700, "Toko A")], { openPayables: [{ party: "Toko A", source: BB, amount: 700 }], settings: { ...small.settings, year: 2027, closedMonth: 12 } });
+check("Utang bahan tahun lalu dibayar Januari → bahan baku", c2.cashFlowLines.OP3[1], -700);
+
 console.log(fail ? `\n${fail} angka tidak cocok.` : "\nSemua angka cocok dengan Excel v2, dan skenario Parang-ops & tahun baru lolos.");
 process.exit(fail ? 1 : 0);

@@ -2,6 +2,8 @@
 // bisa diuji langsung terhadap angka patokan Excel v2 (scripts/check-patokan.ts).
 // Semua nominal = number berisi integer Rupiah. Akun dirujuk dengan NAMA (unik).
 
+import type { OpenPayable } from "./payableSource";
+
 export type AccountGroup = "ASET" | "LIABILITAS" | "EKUITAS" | "PENDAPATAN" | "BEBAN";
 export type NormalSide = "D" | "K";
 export type CashCategory = "KAS" | "OPERASI" | "INVESTASI" | "PENDANAAN" | "NONKAS";
@@ -21,6 +23,8 @@ export interface EngineSettings {
   opsPurchaseTolerancePct: number;
   opsSalesTolerancePct: number;
 }
+
+export type { OpenPayable };
 
 export interface EngineAccount {
   code: string;
@@ -112,6 +116,8 @@ export interface EngineInput {
   assets: EngineAsset[];
   taxFilings: Record<number, EngineTaxFiling>;
   ops: Record<number, EngineOpsFigure>;
+  /** Utang Usaha yang belum lunas dari tahun buku sebelumnya, untuk baris arus kas pelunasannya */
+  openPayables?: OpenPayable[];
 }
 
 // ---------- output ----------
@@ -334,6 +340,8 @@ export interface EngineResult {
   profitLossTotal: ProfitLoss;
   balanceSheet: { opening: BalanceSheet; closing: BalanceSheet };
   cashFlowLines: Record<string, number[]>;
+  /** Utang Usaha yang belum lunas di akhir data, dibawa ke tahun berikutnya */
+  openPayables: OpenPayable[];
   cashFlow: CashFlowMonth[]; // index 1–closedMonth
   cashLedgerTotal: number;
   equity: EquityMonth[]; // index 1–closedMonth

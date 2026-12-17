@@ -2,6 +2,7 @@
 // Port 1:1 dari prototype/engine.js; rumus resmi ada di docs/SPESIFIKASI.md
 // bagian "Logika perhitungan". Kalau mengubah file ini, WAJIB jalankan
 // `npm run check:patokan` (backend) sampai semua angka cocok.
+import { tracePayables } from "./payableSource";
 import {
   AssetSchedule,
   BalanceSheet,
@@ -454,13 +455,22 @@ export function compute(input: EngineInput): EngineResult {
   };
   const cashFlowLines: Record<string, number[]> = Object.fromEntries(CASH_FLOW_LINES.map((l) => [l, Array(13).fill(0)]));
   const taxPaidPerJournal = Array(13).fill(0);
+  const addToLine = (line: string | null, month: number, effect: number) => {
+    if (line && cashFlowLines[line]) cashFlowLines[line][month] += effect;
+  };
+  const payables = tracePayables(all, ACC.UTANG_USAHA, input.openPayables);
   for (const j of all) {
     const ce = cashEffect(j);
     if (!ce) continue;
     if (ce.counter === ACC.PAJAK_RESTORAN) taxPaidPerJournal[j.month] -= ce.effect;
     if (j.month > BLN) continue;
-    const line = A[ce.counter].cashFlowLine;
-    if (line && cashFlowLines[line]) cashFlowLines[line][j.month] += ce.effect;
+    const ownLine = A[ce.counter].cashFlowLine;
+    let rest = ce.effect;
+    for (const p of payables.paid.get(j) ?? []) {
+      addToLine(A[p.source]?.cashFlowLine ?? ownLine, j.month, -p.amount);
+      rest += p.amount;
+    }
+    addToLine(ownLine, j.month, rest);
   }
   const cashAccounts = acc.filter((a) => a.cashCategory === "KAS").map((a) => a.name);
   const cashOpening = cashAccounts.reduce((s, n) => s + sob(n), 0);
@@ -597,7 +607,7 @@ export function compute(input: EngineInput): EngineResult {
   return {
     year: Y, closedMonth: BLN, accounts: acc, days, months, assets, autoJournal: auto, manualJournal: manual,
     allJournal: all, mutations, signedOpening, closingBalance, profitLoss, profitLossTotal, balanceSheet: neraca,
-    cashFlowLines, cashFlow, cashLedgerTotal, equity, trialBalance, events, tax, opsCheck, checks,
+    cashFlowLines, openPayables: payables.open, cashFlow, cashLedgerTotal, equity, trialBalance, events, tax, opsCheck, checks,
     netRevenuePerOpenDay: openDays ? netYtd / openDays : 0,
     avgTicket: trxYtd ? netYtd / trxYtd : 0,
   };
