@@ -8,6 +8,10 @@
   menjadi minus, dan pelunasan melebihi sisa utang/piutang pihak.
 - **Ringkasan**: peringatan utang lewat jatuh tempo; laba bersih tidak hijau bila gaji/sewa/stok belum lengkap atau di
   bawah target margin; kartu Total kas menyebut Kas Warung dan merah bila ada kas minus.
+- **Audit simulasi setahun (2025)**: ekspor Excel menyimpan kolom angka sebagai angka (format ribuan, kurung untuk
+  negatif, persen), bukan teks; CALK bagian Kewajiban Pajak dan Kejadian Penting memakai kalimat otomatis dari data
+  (`{catatan_pbjt}`, `{catatan_event}`) menggantikan teks tetap yang bisa salah; Ringkasan menampilkan piutang lewat
+  jatuh tempo; tabel laporan di layar sempit tidak lagi menutupi sebagian angka saat digeser.
 - `engine.ts` dan struktur database tidak berubah, tidak perlu migrasi. Rumus PBJT tidak diubah; usulan perubahannya
   disimpan di branch `simpan/perbaikan-pajak`.
 
