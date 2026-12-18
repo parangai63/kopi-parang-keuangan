@@ -54,8 +54,8 @@ export const DEFAULT_SECTIONS: NoteSection[] = [
   {
     title: "KEWAJIBAN PAJAK",
     body:
-      "Omzet yang dilaporkan untuk PBJT lebih rendah dari omzet tercatat. Estimasi PBJT kurang bayar s.d. tanggal laporan Rp {pbjt_kurang_bayar} " +
-      "(belum termasuk sanksi). Kewajiban PPh atas usaha belum dicatat dan sedang ditelaah.",
+      "{catatan_pbjt} Estimasi PBJT kurang bayar s.d. tanggal laporan Rp {pbjt_kurang_bayar} (belum termasuk sanksi). " +
+      "Kewajiban PPh atas usaha tidak dicatat dalam laporan ini.",
   },
   {
     title: "EKUITAS",
@@ -63,7 +63,7 @@ export const DEFAULT_SECTIONS: NoteSection[] = [
   },
   {
     title: "KEJADIAN PENTING",
-    body: "{event_rugi_nama} ({event_rugi_bulan}) menghasilkan rugi Rp {event_rugi_nominal}, yang menjadi penyebab utama rugi kuartal I.",
+    body: "{catatan_event}",
   },
 ];
 
@@ -78,6 +78,21 @@ async function noteVariables(asOf?: string) {
   const lastDay = asOf ? Number(asOf.slice(8)) : BLN ? new Date(Date.UTC(R.year, BLN, 0)).getUTCDate() : 0;
   let pbjtUnderpaid = 0;
   for (let m = 1; m <= BLN; m++) pbjtUnderpaid += R.tax[m].underpaid;
+  // Kalimat PBJT dari data SSPD bulan yang sudah ditutup, bukan teks tetap (lihat audit simulasi 2025).
+  let recorded = 0, reported = 0, unfiled = 0;
+  for (let m = 1; m <= BLN; m++) {
+    const t = R.tax[m];
+    if (!t.recordedRevenue) continue;
+    if (t.reportedRevenue == null) { unfiled++; continue; }
+    recorded += t.recordedRevenue;
+    reported += t.reportedRevenue;
+  }
+  const pbjtNote = [
+    reported < recorded
+      ? `Omzet yang dilaporkan untuk PBJT Rp ${rupiah(reported)}, lebih rendah dari omzet tercatat Rp ${rupiah(recorded)} pada bulan yang sama.`
+      : recorded ? "Omzet yang dilaporkan untuk PBJT sama dengan omzet tercatat." : "",
+    unfiled ? `Data SSPD belum diisi untuk ${unfiled} bulan.` : "",
+  ].filter(Boolean).join(" ") || "Belum ada data SSPD.";
   const worstEvent = R.events.filter((e) => e.profit < 0).sort((a, b) => a.profit - b.profit)[0];
   const vars: { key: string; label: string; value: string }[] = [
     { key: "usaha", label: "Nama usaha", value: settings.businessName },
@@ -104,6 +119,7 @@ async function noteVariables(asOf?: string) {
         : ` Aset yang dimiliki sebelum ${firstYear} belum diinventarisasi sehingga belum tercermin di laporan ini.`,
     },
     { key: "aset_nilai_buku", label: "Nilai buku aset tetap", value: rupiah(B.nonCurrentAssets) },
+    { key: "catatan_pbjt", label: "Kalimat otomatis omzet dilaporkan vs tercatat (SSPD)", value: pbjtNote },
     { key: "pbjt_kurang_bayar", label: "Estimasi PBJT kurang bayar s.d. tutup buku", value: rupiah(pbjtUnderpaid) },
     { key: "modal_awal", label: "Modal pemilik awal tahun", value: rupiah(B.ownerCapital) },
     { key: "prive", label: "Prive s.d. tutup buku", value: rupiah(-B.prive) },
@@ -113,6 +129,12 @@ async function noteVariables(asOf?: string) {
       value: worstEvent ? BULAN[Number(worstEvent.firstDate.slice(5, 7)) - 1] : "–",
     },
     { key: "event_rugi_nominal", label: "Nominal rugi event terbesar", value: worstEvent ? rupiah(-worstEvent.profit) : "0" },
+    {
+      key: "catatan_event", label: "Kalimat otomatis event dengan rugi terbesar",
+      value: worstEvent
+        ? `${worstEvent.name} (${BULAN[Number(worstEvent.firstDate.slice(5, 7)) - 1]}) menghasilkan rugi Rp ${rupiah(-worstEvent.profit)}.`
+        : "Tidak ada event yang merugi pada periode ini.",
+    },
   ];
   return { year: R.year, closedMonth: BLN, provisional, vars };
 }

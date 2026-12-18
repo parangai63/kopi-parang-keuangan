@@ -33,6 +33,26 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 const printed = () =>
   new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date());
 
+/**
+ * Teks angka format Indonesia ("1.234.567", "(2.500)", "−Rp1.000", "38,5%") → angka asli untuk sel Excel, supaya
+ * bisa dijumlah dan dipakai rumus. Teks lain (tanggal, "—", catatan) dikembalikan apa adanya.
+ */
+export function excelNumber(v: unknown): { v: number; z: string } | null {
+  if (typeof v === "number") return Number.isFinite(v) ? { v, z: "#,##0;(#,##0)" } : null;
+  if (typeof v !== "string") return null;
+  let s = v.trim();
+  if (!s) return null;
+  let neg = false;
+  if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1).trim(); }
+  if (/^[-−]/.test(s)) { neg = !neg; s = s.slice(1).trim(); }
+  s = s.replace(/^Rp\s?/, "");
+  const pct = s.endsWith("%");
+  if (pct) s = s.slice(0, -1).trim();
+  if (!/^\d{1,3}(\.\d{3})*(,\d+)?$/.test(s) && !/^\d+(,\d+)?$/.test(s)) return null;
+  const n = Number(s.replace(/\./g, "").replace(",", ".")) * (neg ? -1 : 1);
+  return pct ? { v: n / 100, z: "0.0%" } : { v: n, z: "#,##0;(#,##0)" };
+}
+
 function sheetOf(spec: ExportSpec) {
   const aoa: unknown[][] = [
     ["KOPI PARANG"],
@@ -44,6 +64,16 @@ function sheetOf(spec: ExportSpec) {
     ...spec.rows.map((r) => spec.columns.map((c) => r[c.key] ?? "")),
   ];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
+  // Kolom angka disimpan sebagai angka (bukan teks), tetap tampil dengan pemisah ribuan dan kurung untuk negatif.
+  const headerRow = aoa.length - spec.rows.length - 1;
+  spec.rows.forEach((r, i) => {
+    spec.columns.forEach((c, j) => {
+      if (!c.numeric) return;
+      const x = excelNumber(r[c.key]);
+      if (!x) return;
+      ws[XLSX.utils.encode_cell({ r: headerRow + 1 + i, c: j })] = { t: "n", v: x.v, z: x.z };
+    });
+  });
   ws["!cols"] = spec.columns.map((c) => ({
     wch: Math.min(Math.max(c.header.length, ...spec.rows.map((r) => String(r[c.key] ?? "").length)) + 2, 48),
   }));

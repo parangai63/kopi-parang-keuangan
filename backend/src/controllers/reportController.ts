@@ -28,15 +28,19 @@ function limitsOf(s: ReturnType<typeof serializeSettings>) {
 }
 
 /** Peringatan dashboard: utang yang lewat jatuh tempo per tanggal laporan (hari ini bila resmi). */
-async function overdueCheck(year: number, asOf?: string) {
+/** Utang yang harus dibayar dan piutang yang harus ditagih, lewat jatuh tempo per tanggal laporan. */
+async function overdueChecks(year: number, asOf?: string) {
   const today = todayJakarta();
   const date = asOf ?? (today.slice(0, 4) === String(year) ? today : today > `${year}-12-31` ? `${year}-12-31` : null);
-  const rows = date ? (await listPartyBalances(date)).rows.filter((r) => r.kind === "UTANG" && r.overdue > 0) : [];
-  const total = rows.reduce((a, r) => a + r.overdue, 0);
-  return {
-    label: "Utang lewat jatuh tempo", ok: total === 0, diff: total, level: "warn" as const,
-    note: `Rp ${total.toLocaleString("id-ID")} · ${rows.length} pihak — lihat Utang & Piutang`,
-  };
+  const rows = date ? (await listPartyBalances(date)).rows.filter((r) => r.overdue > 0) : [];
+  return (["UTANG", "PIUTANG"] as const).map((kind) => {
+    const own = rows.filter((r) => r.kind === kind);
+    const total = own.reduce((a, r) => a + r.overdue, 0);
+    return {
+      label: kind === "UTANG" ? "Utang lewat jatuh tempo" : "Piutang lewat jatuh tempo (belum ditagih)", ok: total === 0, diff: total,
+      level: "warn" as const, note: `Rp ${total.toLocaleString("id-ID")} · ${own.length} pihak — lihat Utang & Piutang`,
+    };
+  });
 }
 
 export async function getDashboard(req: Request, res: Response) {
@@ -77,7 +81,7 @@ export async function getDashboard(req: Request, res: Response) {
       { label: "Tagihan bulanan", amount: op("Biaya Tagihan Bulanan"), limit: null },
       { label: "Beban lainnya", amount: T.totalOpex - known, limit: null },
     ],
-    checks: [...R.checks, await overdueCheck(R.year, provisional?.asOf)],
+    checks: [...R.checks, ...(await overdueChecks(R.year, provisional?.asOf))],
     events: R.events,
     running: running && { month: R.closedMonth + 1, openDays: running.openDays, notOkDays: running.notOkDays },
   });

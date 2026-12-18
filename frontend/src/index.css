@@ -264,7 +264,15 @@ table.t { border-collapse: collapse; width: 100%; font-size: 13px; }
 .t tr:last-child td { border-bottom: 0; }
 .t .ket { min-width: 240px; color: var(--ink); }
 .t .acc { white-space: nowrap; }
-.rep td:first-child, .rep th:first-child { position: sticky; left: 0; background: var(--surface); min-width: 220px; }
+.rep td:first-child, .rep th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); min-width: 220px; box-shadow: 6px 0 6px -4px rgba(43, 29, 20, .18); }
+/* Layar sempit: kolom nama akun lebih ramping (nama boleh 2 baris) supaya angka tidak tertutup saat tabel digeser. */
+/* Saat digeser, berhenti tepat di batas kolom (tepat di kanan kolom nama akun), jadi angka tidak terpotong sebagian. */
+.tw:has(> .rep) { scroll-snap-type: x mandatory; scroll-padding-left: 220px; }
+.rep td, .rep th { scroll-snap-align: start; }
+@media (max-width: 900px) {
+  .rep td:first-child, .rep th:first-child { min-width: 140px; width: 140px; max-width: 140px; white-space: normal; }
+  .tw:has(> .rep) { scroll-padding-left: 140px; }
+}
 .rep thead th:first-child { background: #F4EBDF; }
 .rep tr.h td { font-weight: 700; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); background: var(--sunk); }
 .rep tr.h td:first-child { background: var(--sunk); }
