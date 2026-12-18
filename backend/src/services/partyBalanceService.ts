@@ -38,3 +38,12 @@ export async function listPartyBalances(date: string) {
     }),
   };
 }
+
+/** Sisa utang/piutang satu pihak di satu akun per tanggal (untuk peringatan sebelum jurnal disimpan). */
+export async function partyRemaining(accountName: string, partyName: string, date: string, excludeJournalId?: number) {
+  const s = await getActiveSettings();
+  const input = await loadEngineInput(prisma, s);
+  if (excludeJournalId) input.journal = input.journal.filter((j) => j.id !== excludeJournalId);
+  const row = partyBalancesAt(input, await openingItems(s.fiscalYear), date).find((r) => r.account === accountName && r.party === partyName);
+  return row?.balance ?? 0;
+}

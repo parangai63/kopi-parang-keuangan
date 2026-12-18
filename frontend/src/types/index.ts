@@ -250,6 +250,8 @@ export interface Provisional {
   asOf: string;
   officialClosedMonth: number;
   notes: string[];
+  /** gaji, sewa, atau nilai stok akhir sebuah bulan belum ada: laba belum bisa dinilai */
+  incomplete?: boolean;
 }
 
 export interface NotesReport {

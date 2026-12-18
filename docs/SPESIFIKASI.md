@@ -280,7 +280,7 @@ Akun pendapatan dibaca sebagai −mutasi, akun beban sebagai +mutasi.
 - Hari perlu dicek = jumlah hari buka yang statusnya bukan "OK".
 - Dashboard memakai angka Laba Rugi dan Rekap Omzet s.d. closed\_month, atau s.d. hari ini bila dibuka di pilihan Sementara (Logika 15). Struktur biaya: HPP, gaji, sewa, marketing, tagihan bulanan, beban lainnya, sisa laba.
 - Cek kesehatan data (tampil hijau/merah): neraca seimbang, neraca saldo seimbang, kas di arus kas = kas di neraca, ekuitas di perubahan ekuitas = ekuitas di neraca, daftar aset tetap = saldo akun Peralatan dan Akumulasi Penyusutan.
-- Peringatan (tampil kuning, seperti sheet DASHBOARD Excel v2): jumlah hari omzet yang belum direalisasi atau perlu dicek, aset tetap sebelum tahun buku belum diinventarisasi, estimasi PBJT kurang bayar s.d. bulan tutup buku.
+- Peringatan (tampil kuning, seperti sheet DASHBOARD Excel v2): jumlah hari omzet yang belum direalisasi atau perlu dicek, aset tetap sebelum tahun buku belum diinventarisasi, estimasi PBJT kurang bayar s.d. bulan tutup buku, dan utang yang lewat jatuh tempo per tanggal laporan.
 
 ### 12. Cek dengan Parang-ops (per bulan)
 
@@ -362,7 +362,7 @@ Langkah tutup buku yang harus dipandu sistem (wizard satu halaman):
 1. Tampilkan hari-hari yang statusnya bukan "OK" di bulan itu. Owner bisa lanjut, tapi harus mencentang konfirmasi.
 2. Minta konfirmasi bahwa semua tagihan rutin (gaji, sewa, listrik, internet) sudah dijurnal.
 3. Minta input data SSPD PBJT bulan itu (omzet dilaporkan, PBJT dibayar).
-4. Minta input 3 angka dari Parang-ops setelah stok opname di sana selesai: nilai stok akhir (wajib), total pembelian (wajib), total penjualan Majoo (opsional). Tampilkan langsung selisih pembelian dan omzet terhadap toleransi.
+4. Minta input 3 angka dari Parang-ops setelah stok opname di sana selesai: nilai stok akhir (wajib; Rp 0 hanya bila owner mengonfirmasi stok memang habis), total pembelian (wajib), total penjualan Majoo (opsional). Tampilkan langsung selisih pembelian dan omzet terhadap toleransi.
 5. Pratinjau semua jurnal otomatis, termasuk penyesuaian persediaan, lalu jalankan 4 cek kesehatan data.
 6. Kunci bulan itu, naikkan `closed_month` di Pengaturan, dan simpan riwayat di `period_closings`.
 

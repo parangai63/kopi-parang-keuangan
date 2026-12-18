@@ -4,11 +4,13 @@ import { SessionUser } from "../middleware/auth";
 import { partyAccountKind } from "../engine/partyBalance";
 import { LedgerEntry } from "../engine/types";
 import { badRequest, notFound } from "../utils/httpError";
-import { fromISODate, monthOf, toISODate } from "../utils/dates";
+import { fromISODate, monthOf, todayJakarta, toISODate } from "../utils/dates";
 import { parseAmount, toNum0 } from "../utils/money";
 import { expectsReceipt, hasReceipt } from "../utils/receipt";
 import { assertDateOpen, getActiveSettings } from "./settingsService";
-import { computeLedger } from "./ledgerService";
+import { computeLedger, loadEngineInput } from "./ledgerService";
+import { cashBalanceAt } from "../engine/cashBalance";
+import { partyRemaining } from "./partyBalanceService";
 import { logAudit } from "./auditService";
 
 export interface JournalFilters {
@@ -101,11 +103,20 @@ async function validate(input: JournalInput) {
   const addsDebt = partyAccountKind(credit) === "UTANG" || partyAccountKind(debit) === "PIUTANG";
   const dueDate = addsDebt && input.dueDate ? fromISODate(input.dueDate) : null;
   if (dueDate && dueDate < date) throw badRequest("Jatuh tempo tidak boleh sebelum tanggal transaksi.");
+  // Utang/piutang tanpa pihak tidak bisa ditagih atau dilunasi per orang (Utang PBJT dikecualikan).
+  const partyAccount = [debit, credit].find((a) => partyAccountKind(a));
+  const partyId = input.partyId ? Number(input.partyId) : null;
+  if (partyAccount && !partyId) {
+    throw badRequest(`Pilih pihak untuk ${partyAccountKind(partyAccount) === "UTANG" ? "utang" : "piutang"} ini (akun ${partyAccount.name}).`);
+  }
+  if (partyId && !(await prisma.party.findFirst({ where: { id: partyId, isActive: true } }))) {
+    throw badRequest("Pihak tidak ditemukan atau tidak aktif.");
+  }
   return {
     dueDate, date, debitId, creditId, amount, description,
     receiptNo: input.receiptNo?.trim() || null,
     eventId: input.eventId ? Number(input.eventId) : null,
-    partyId: input.partyId ? Number(input.partyId) : null,
+    partyId,
   };
 }
 
@@ -213,4 +224,36 @@ export async function getJournal(id: number) {
     debitAccountId: d.accountId, creditAccountId: c.accountId, amount: toNum0(d.debit),
     description: e.description, receiptNo: e.receiptNo, dueDate: e.dueDate ? toISODate(e.dueDate) : null, eventId: e.eventId, partyId: e.partyId,
   };
+}
+
+/**
+ * Peringatan sebelum menyimpan (tidak memblokir): tanggal setelah hari ini, kas menjadi minus, dan
+ * pelunasan yang melebihi sisa utang/piutang pihak itu. Validasi wajib tetap memakai validate().
+ */
+export async function precheckJournal(input: JournalInput, editId?: number) {
+  const v = await validate(input);
+  const date = toISODate(v.date);
+  const warnings: string[] = [];
+  const rp = (n: number) => `Rp ${n.toLocaleString("id-ID")}`;
+  const amount = toNum0(v.amount);
+  if (date > todayJakarta()) warnings.push(`Tanggal ${date} belum terjadi (hari ini ${todayJakarta()}).`);
+  const [debit, credit] = await Promise.all([
+    prisma.account.findUniqueOrThrow({ where: { id: v.debitId } }),
+    prisma.account.findUniqueOrThrow({ where: { id: v.creditId } }),
+  ]);
+  if (credit.cashCategory === "KAS") {
+    const s = await getActiveSettings();
+    const engineInput = await loadEngineInput(prisma, s);
+    if (editId) engineInput.journal = engineInput.journal.filter((j) => j.id !== editId);
+    const saldo = cashBalanceAt(engineInput, credit.name, date).balance;
+    if (saldo - amount < 0) warnings.push(`Saldo ${credit.name} per ${date} ${rp(saldo)}; setelah transaksi ini menjadi ${rp(saldo - amount)}.`);
+  }
+  // Pelunasan: Dr akun utang (membayar) atau Cr akun piutang (menerima).
+  const settles = partyAccountKind(debit) === "UTANG" ? debit : partyAccountKind(credit) === "PIUTANG" ? credit : null;
+  if (settles && v.partyId) {
+    const party = await prisma.party.findUniqueOrThrow({ where: { id: v.partyId } });
+    const sisa = await partyRemaining(settles.name, party.name, date, editId);
+    if (amount > sisa) warnings.push(`Sisa ${settles.name} atas nama ${party.name} per ${date} hanya ${rp(sisa)}; pembayaran ${rp(amount)} membuat lebih bayar ${rp(amount - sisa)}.`);
+  }
+  return { warnings };
 }

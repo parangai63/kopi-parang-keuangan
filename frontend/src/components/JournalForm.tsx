@@ -76,8 +76,12 @@ export default function JournalForm({
     if (v.debitAccountId === v.creditAccountId) return setErr("Akun debet dan akun kredit tidak boleh sama.");
     if (!v.amount || v.amount <= 0) return setErr("Nominal harus lebih dari 0.");
     if (!v.description.trim()) return setErr("Isi keterangan agar transaksi mudah dicari nanti.");
+    if (debt.touches && !v.partyId) return setErr("Pilih pihak untuk utang/piutang ini, supaya tahu harus ditagih atau dibayar ke siapa.");
     setBusy(true);
     try {
+      // Peringatan yang tidak memblokir: tanggal setelah hari ini, kas jadi minus, bayar melebihi sisa utang/piutang.
+      const { warnings } = await journalApi.precheck(v, editId);
+      if (warnings.length && !window.confirm(`${warnings.join("\n")}\n\nTetap simpan?`)) return;
       const r = editId ? await journalApi.update(editId, v) : await journalApi.create(v);
       onSaved(r.voucherNo, r.id);
     } catch (e) {

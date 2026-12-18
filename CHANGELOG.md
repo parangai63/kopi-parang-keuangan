@@ -1,5 +1,16 @@
 # Perubahan
 
+## 18 Desember 2026: perbaikan dari simulasi omzet Rp100–200 juta/bulan
+
+- **Utang/piutang wajib pihak**: jurnal ke akun utang/piutang (kecuali Utang PBJT) ditolak tanpa pihak, di form dan server.
+- **Tutup buku**: nilai stok akhir Rp 0 harus dikonfirmasi owner (`ackZeroStock`), supaya HPP tidak salah karena stok lupa diisi.
+- **Peringatan sebelum simpan jurnal** (tidak memblokir, `POST /journal/precheck`): tanggal setelah hari ini, kas
+  menjadi minus, dan pelunasan melebihi sisa utang/piutang pihak.
+- **Ringkasan**: peringatan utang lewat jatuh tempo; laba bersih tidak hijau bila gaji/sewa/stok belum lengkap atau di
+  bawah target margin; kartu Total kas menyebut Kas Warung dan merah bila ada kas minus.
+- `engine.ts` dan struktur database tidak berubah, tidak perlu migrasi. Rumus PBJT tidak diubah; usulan perubahannya
+  disimpan di branch `simpan/perbaikan-pajak`.
+
 ## 17 Desember 2026: utang & piutang per pihak
 
 - Menu baru **Utang & Piutang**: sisa per supplier, karyawan, atau pemberi pinjaman, rincian tagihannya, dan jatuh tempo.

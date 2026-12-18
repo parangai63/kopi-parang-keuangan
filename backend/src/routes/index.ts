@@ -47,6 +47,7 @@ apiRoutes.get("/journal", staff, h(ops.getJournal));
 apiRoutes.get("/journal/:id", staff, h(ops.getJournalById));
 apiRoutes.post("/journal", staff, h(ops.postJournal));
 apiRoutes.post("/journal/batch", staff, h(ops.postJournalBatch));
+apiRoutes.post("/journal/precheck", staff, h(ops.postJournalPrecheck));
 apiRoutes.put("/journal/:id", staff, h(ops.putJournal));
 apiRoutes.post("/journal/:id/void", ownerOnly, h(ops.postJournalVoid));
 

@@ -4,6 +4,8 @@ import { computeLedger, computeReport } from "../services/ledgerService";
 import { latestEventNotes } from "../services/masterDataService";
 import * as notes from "../services/notesService";
 import { serializeSettings } from "../services/settingsService";
+import { listPartyBalances } from "../services/partyBalanceService";
+import { todayJakarta } from "../utils/dates";
 import prisma from "../prismaClient";
 import { badRequest } from "../utils/httpError";
 
@@ -22,6 +24,18 @@ function limitsOf(s: ReturnType<typeof serializeSettings>) {
     occupancy: s.occupancyLimit,
     primeCost: s.primeCostLimit,
     netMargin: s.netMarginTarget,
+  };
+}
+
+/** Peringatan dashboard: utang yang lewat jatuh tempo per tanggal laporan (hari ini bila resmi). */
+async function overdueCheck(year: number, asOf?: string) {
+  const today = todayJakarta();
+  const date = asOf ?? (today.slice(0, 4) === String(year) ? today : today > `${year}-12-31` ? `${year}-12-31` : null);
+  const rows = date ? (await listPartyBalances(date)).rows.filter((r) => r.kind === "UTANG" && r.overdue > 0) : [];
+  const total = rows.reduce((a, r) => a + r.overdue, 0);
+  return {
+    label: "Utang lewat jatuh tempo", ok: total === 0, diff: total, level: "warn" as const,
+    note: `Rp ${total.toLocaleString("id-ID")} · ${rows.length} pihak — lihat Utang & Piutang`,
   };
 }
 
@@ -63,7 +77,7 @@ export async function getDashboard(req: Request, res: Response) {
       { label: "Tagihan bulanan", amount: op("Biaya Tagihan Bulanan"), limit: null },
       { label: "Beban lainnya", amount: T.totalOpex - known, limit: null },
     ],
-    checks: R.checks,
+    checks: [...R.checks, await overdueCheck(R.year, provisional?.asOf)],
     events: R.events,
     running: running && { month: R.closedMonth + 1, openDays: running.openDays, notOkDays: running.notOkDays },
   });

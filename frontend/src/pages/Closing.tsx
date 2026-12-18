@@ -27,7 +27,7 @@ export default function ClosingPage() {
   const toast = useToast();
   const isOwner = user?.role === "OWNER";
   const { data: p, loading, error, reload } = useApi(() => closingApi.preview(), []);
-  const [ack, setAck] = useState({ days: false, recurring: false });
+  const [ack, setAck] = useState({ days: false, recurring: false, zeroStock: false });
   const [tax, setTax] = useState<{ reportedRevenue: number | null; pbjtPaid: number | null }>({ reportedRevenue: null, pbjtPaid: null });
   const [ops, setOps] = useState<{ stockValue: number | null; purchasesTotal: number | null; salesTotal: number | null }>({ stockValue: null, purchasesTotal: null, salesTotal: null });
   const [confirmReopen, setConfirmReopen] = useState(false);
@@ -49,7 +49,7 @@ export default function ClosingPage() {
       toast(ok);
       reload();
       if (period) {
-        setAck({ days: false, recurring: false });
+        setAck({ days: false, recurring: false, zeroStock: false });
         await refresh();
       }
     } catch (e) {
@@ -104,10 +104,13 @@ export default function ClosingPage() {
   const oc = p.opsCheck!;
   const opsSaved = p.opsFigures != null;
   const ackDays = !days.length || ack.days;
-  const ready = ack.recurring && ackDays && opsSaved && !prevOpen;
+  // Stok Rp 0 biasanya berarti angkanya belum diketik; HPP bulan itu jadi terlalu besar.
+  const zeroStock = opsSaved && p.opsFigures!.stockValue === 0;
+  const ackZero = !zeroStock || ack.zeroStock;
+  const ready = ack.recurring && ackDays && opsSaved && ackZero && !prevOpen;
   const need = [
     prevOpen && `tutup buku ${prevOpen.year} s.d. Desember dulu`,
-    !ack.recurring && "centang tagihan rutin", !ackDays && "konfirmasi hari yang belum OK", !opsSaved && "simpan nilai stok dan pembelian dari Parang-ops",
+    !ack.recurring && "centang tagihan rutin", !ackDays && "konfirmasi hari yang belum OK", !opsSaved && "simpan nilai stok dan pembelian dari Parang-ops", !ackZero && "konfirmasi nilai stok Rp 0",
   ].filter(Boolean);
 
   return (
@@ -162,6 +165,11 @@ export default function ClosingPage() {
                 </fieldset>
                 <div className="btns"><button className="btn ghost" type="submit" disabled={busy}>Simpan angka Parang-ops</button></div>
               </form>
+              {zeroStock && (
+                <label className="check" style={{ marginTop: 8 }}>
+                  <input type="checkbox" checked={ack.zeroStock} onChange={(e) => setAck({ ...ack, zeroStock: e.target.checked })} /> Nilai stok akhir {nm} memang Rp 0 (stok habis)
+                </label>
+              )}
               {opsSaved && (
                 <>
                   <div style={{ marginTop: 10 }}>
@@ -190,7 +198,7 @@ export default function ClosingPage() {
               <p className="note">Sistem membuat jurnal otomatis (termasuk penyesuaian persediaan), menjalankan 4 cek kesehatan, lalu mengunci {nm}.</p>
               {isOwner ? (
                 <div className="btns" style={{ marginTop: 8 }}>
-                  <button className="btn" disabled={!ready || busy} onClick={() => run(() => closingApi.close({ ackRecurring: ack.recurring, ackNotOkDays: ack.days }), `${nm} ${p.year} ditutup.`, true)}>
+                  <button className="btn" disabled={!ready || busy} onClick={() => run(() => closingApi.close({ ackRecurring: ack.recurring, ackNotOkDays: ack.days, ackZeroStock: ack.zeroStock }), `${nm} ${p.year} ditutup.`, true)}>
                     Tutup buku {nm} {p.year}
                   </button>
                   {!ready && <span className="note">Belum bisa: {need.join(", ")}.</span>}

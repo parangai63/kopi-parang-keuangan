@@ -33,6 +33,8 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (p: PageId) 
   const foodCost = share(T.cogs, T.netRevenue);
   const primeCost = share(T.cogs + payroll, T.netRevenue);
   const cash = d.cash.onHand + d.cash.bank + d.cash.petty;
+  // Laba hijau hanya bila lengkap dan memenuhi target; gaji/sewa/stok yang belum ada membuat laba tampak terlalu besar.
+  const incomplete = !!d.provisional?.incomplete;
   // Sementara tanpa tutup buku: bulan sebelum aplikasi dipakai (belum ada pendapatan/laba rugi) tidak ditampilkan.
   const firstUsed = d.monthly.findIndex((m) => m.netRevenue || m.netProfit);
   const monthly = d.provisional && !closed ? d.monthly.slice(Math.max(0, firstUsed)) : d.monthly;
@@ -50,10 +52,18 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (p: PageId) 
           <div className="kpis">
             <Kpi label="Pendapatan bersih" value={rp(T.netRevenue)} sub={d.provisional ? `s.d. ${tgl(d.provisional.asOf)}` : `rata-rata ${jt(T.netRevenue / B)} / bulan`} />
             <Kpi label="Laba kotor" value={rp(T.grossProfit)} sub={`margin ${pct(gm)}`} />
-            <Kpi label="Laba bersih" value={rp(T.netProfit)} sub={`margin ${pct(nm)} · target ≥ ${pct(d.limits.netMargin, 0)}`} tone={T.netProfit < 0 ? "neg" : "pos"} />
+            <Kpi
+              label="Laba bersih" value={rp(T.netProfit)}
+              sub={`${incomplete ? "belum lengkap · " : ""}margin ${pct(nm)} · target ≥ ${pct(d.limits.netMargin, 0)}`}
+              tone={T.netProfit < 0 ? "neg" : incomplete || nm == null || nm < d.limits.netMargin ? undefined : "pos"}
+            />
             <Kpi label="Omzet bersih / hari" value={rp(d.netRevenuePerOpenDay)} sub="rata-rata hari buka" />
             <Kpi label="Rata-rata / transaksi" value={rp(d.avgTicket)} sub="avg ticket" />
-            <Kpi label="Total kas" value={rp(cash)} sub={`tunai ${jt(d.cash.onHand)} · bank ${jt(d.cash.bank)}`} tone={d.cash.bank < 0 ? "neg" : undefined} />
+            <Kpi
+              label="Total kas" value={rp(cash)}
+              sub={`tunai ${jt(d.cash.onHand)} · bank ${jt(d.cash.bank)} · warung ${jt(d.cash.petty)}`}
+              tone={d.cash.onHand < 0 || d.cash.bank < 0 || d.cash.petty < 0 ? "neg" : undefined}
+            />
             <Kpi label="Food cost" value={pct(foodCost)} sub={`HPP, batas ${pct(L.foodCost, 0)}`} tone={over(foodCost, L.foodCost) ? "neg" : "pos"} />
             <Kpi label="Prime cost" value={pct(primeCost)} sub={`HPP + gaji, batas ${pct(L.primeCost, 0)}`} tone={over(primeCost, L.primeCost) ? "neg" : "pos"} />
           </div>

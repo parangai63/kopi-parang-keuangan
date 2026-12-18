@@ -10,6 +10,8 @@ export interface Provisional {
   officialClosedMonth: number;
   /** Hal yang membuat angka ini belum final, dalam kalimat untuk pembaca laporan. */
   notes: string[];
+  /** Laba belum bisa dinilai: gaji, sewa, atau nilai stok akhir sebuah bulan belum ada. */
+  incomplete: boolean;
 }
 
 const monthOf = (iso: string) => Number(iso.slice(5, 7));
@@ -38,10 +40,10 @@ export function computeProvisional(input: EngineInput, asOf: string, today: stri
   const result = compute(cut);
   // Jurnal otomatis bertanggal akhir bulan; di bulan yang dipotong, tampilkan per tanggal laporan.
   for (const j of result.allJournal) if (j.date > asOf) j.date = asOf;
-  return { result, provisional: { asOf, officialClosedMonth: official, notes: buildNotes(cut, result, official, asOf, today) } };
+  return { result, provisional: { asOf, officialClosedMonth: official, ...buildNotes(cut, result, official, asOf, today) } };
 }
 
-function buildNotes(input: EngineInput, R: EngineResult, official: number, asOf: string, today: string): string[] {
+function buildNotes(input: EngineInput, R: EngineResult, official: number, asOf: string, today: string): { notes: string[]; incomplete: boolean } {
   const m = monthOf(asOf);
   // Yang diperiksa: bulan yang belum ditutup. Bila belum pernah tutup buku, mulai dari bulan pertama yang
   // punya data, supaya bulan sebelum aplikasi dipakai tidak ikut diingatkan.
@@ -59,6 +61,7 @@ function buildNotes(input: EngineInput, R: EngineResult, official: number, asOf:
     return runs.map(([a, b]) => (a === b ? BULAN[a - 1] : `${BULAN[a - 1]}–${BULAN[b - 1]}`)).join(", ");
   };
   const notes: string[] = [];
+  let incomplete = false;
 
   const filled = new Set(R.days.filter((d) => d.calc.totalPos > 0).map((d) => d.date));
   let empty = 0;
@@ -75,6 +78,7 @@ function buildNotes(input: EngineInput, R: EngineResult, official: number, asOf:
   if (notOk) notes.push(`${notOk} hari omzet belum direalisasi atau perlu dicek.`);
 
   const noStock = active.filter((x) => input.ops[x]?.stockValue == null);
+  if (noStock.length) incomplete = true;
   if (noStock.length) notes.push(`HPP ${names(noStock)} masih sebesar pembelian, karena nilai stok akhir bulan belum ada.`);
 
   const openingCash = input.accounts.filter((a) => a.cashCategory === "KAS");
@@ -84,7 +88,10 @@ function buildNotes(input: EngineInput, R: EngineResult, official: number, asOf:
 
   for (const [account, label] of [[ACC.GAJI, "Gaji"], [ACC.SEWA, "Sewa"]]) {
     const missing = active.filter((x) => !R.profitLoss[x].opex[account]);
-    if (missing.length) notes.push(`${label} ${names(missing)} belum dicatat.`);
+    if (missing.length) {
+      incomplete = true;
+      notes.push(`${label} ${names(missing)} belum dicatat.`);
+    }
   }
 
   const noFiling = active.filter((x) => R.months[x].totalPos > 0 && input.taxFilings[x]?.pbjtPaid == null);
@@ -94,5 +101,5 @@ function buildNotes(input: EngineInput, R: EngineResult, official: number, asOf:
     notes.push(`Penyusutan ${BULAN[m - 1]} sudah dihitung satu bulan penuh.`);
   }
   for (const c of R.checks) if (!c.ok && c.level !== "warn") notes.push(`Cek gagal: ${c.label}, selisih Rp ${c.diff.toLocaleString("id-ID")}.`);
-  return notes;
+  return { notes, incomplete };
 }

@@ -68,6 +68,9 @@ export const journalApi = {
     api<{ id: number; voucherNo: string }[]>("/journal/batch", { method: "POST", body: { entries: entries.map(clean) } }),
   update: (id: number, body: JournalInput) => api<{ id: number; voucherNo: string }>(`/journal/${id}`, { method: "PUT", body: clean(body) }),
   void: (id: number) => api<{ voucherNo: string }>(`/journal/${id}/void`, { method: "POST" }),
+  /** Peringatan sebelum menyimpan: tanggal masa depan, kas minus, lebih bayar. Tidak menyimpan apa pun. */
+  precheck: (body: JournalInput, editId?: number | null) =>
+    api<{ warnings: string[] }>("/journal/precheck", { method: "POST", body: { entry: clean(body), editId: editId ?? null } }),
 };
 
 const clean = (b: JournalInput) => ({ ...b, dueDate: b.dueDate || null, eventId: b.eventId || null, partyId: b.partyId || null });
@@ -158,7 +161,7 @@ export const closingApi = {
     api<Id>(`/closing/tax-filing/${month}`, { method: "PUT", body }),
   saveOps: (month: number, body: { stockValue: number | null; purchasesTotal: number | null; salesTotal: number | null; note?: string }) =>
     api<Id>(`/closing/ops-figures/${month}`, { method: "PUT", body }),
-  close: (body: { ackRecurring: boolean; ackNotOkDays: boolean }) =>
+  close: (body: { ackRecurring: boolean; ackNotOkDays: boolean; ackZeroStock?: boolean }) =>
     api<{ month: number; checks: { label: string; ok: boolean }[] }>("/closing/close", { method: "POST", body }),
   reopen: () => api<{ month: number }>("/closing/reopen", { method: "POST" }),
   newYear: () => api<{ year: number }>("/closing/new-year", { method: "POST" }),

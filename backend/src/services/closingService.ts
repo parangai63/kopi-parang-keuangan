@@ -186,7 +186,7 @@ export async function saveOpsFigures(
  * (jika ada), dan angka Parang-ops (stok + pembelian) sudah diisi. Cek selisih Parang-ops
  * TIDAK memblokir. Jurnal sistem bulan itu dibekukan ke journal_entries sebagai arsip.
  */
-export async function closeMonth(user: SessionUser, body: { ackRecurring?: boolean; ackNotOkDays?: boolean }) {
+export async function closeMonth(user: SessionUser, body: { ackRecurring?: boolean; ackNotOkDays?: boolean; ackZeroStock?: boolean }) {
   const s = await getActiveSettings();
   const month = s.closedMonth + 1;
   if (month > 12) throw badRequest("Semua bulan di tahun buku ini sudah ditutup.");
@@ -194,6 +194,10 @@ export async function closeMonth(user: SessionUser, body: { ackRecurring?: boole
   if (!body.ackRecurring) throw badRequest("Centang konfirmasi bahwa semua tagihan rutin sudah dijurnal.");
   const ops = await prisma.opsMonthlyFigure.findUnique({ where: { year_month: { year: s.fiscalYear, month } } });
   if (!ops) throw badRequest("Isi nilai stok akhir dan total pembelian dari Parang-ops terlebih dahulu.");
+  // Stok 0 biasanya berarti angkanya belum diketik; HPP bulan itu jadi terlalu besar. Wajib dikonfirmasi.
+  if (ops.stockValue === 0n && !body.ackZeroStock) {
+    throw badRequest("Nilai stok akhir masih Rp 0. Isi angkanya dari Parang-ops, atau centang konfirmasi bahwa stok memang habis.");
+  }
 
   const { result: R } = await computeLedger(prisma, { settings: s, closedMonth: month });
   const notOk = R.days.filter((d) => d.month === month && d.calc.totalPos > 0 && d.calc.status !== "OK");

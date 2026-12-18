@@ -97,7 +97,9 @@ Daftar jenis ada di `masterDataService.ts` dan `frontend/src/utils/options.ts`; 
 * Akun yang sudah dipakai tidak boleh dihapus, diganti kelompok, saldo normal, atau namanya — hanya
   dinonaktifkan (mesin merujuk akun inti berdasarkan nama, lihat `ACC` di `engine.ts`).
 * Validasi jurnal: akun debet & kredit wajib dan tidak sama, nominal > 0, tanggal di tahun buku aktif
-  dan bulan belum ditutup, keterangan wajib.
+  dan bulan belum ditutup, keterangan wajib, pihak wajib bila menyentuh akun utang/piutang (kecuali Utang PBJT).
+  Peringatan yang tidak memblokir (`POST /journal/precheck`): tanggal setelah hari ini, kas menjadi minus, pelunasan
+  melebihi sisa utang/piutang pihak.
 * Satu tanggal = satu baris `daily_sales`. Kasir tidak bisa mengubah tanggal yang sudah diverifikasi admin.
 * **Jejak audit**: setiap tambah, ubah, batal, verifikasi, tutup, dan buka kembali menulis `audit_logs`
   (before/after). Tidak ada endpoint untuk menghapus audit log.
