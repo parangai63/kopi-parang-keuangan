@@ -9,7 +9,7 @@ Agen AI yang ditugaskan di bagian Backend WAJIB mematuhi spesifikasi ini.
 *   **Bahasa Pemrograman**: TypeScript (`strict: true`, selalu gunakan *strict typing*).
 *   **ORM**: Prisma (`@prisma/client` 5.x).
 *   **Database**: PostgreSQL — database sendiri (mis. `kopiparang_keuangan`) dengan user database sendiri.
-    User ini tidak boleh punya akses ke database Parang-ops, dan sebaliknya.
+    Mengambil data Parang-ops boleh bila dibutuhkan (lihat business-logic.md bagian 1).
 *   **Development Server**: `ts-node-dev` (`npm run dev`, port **4100**).
 *   **Auth**: semua peran login username + password (`utils/password.ts`). `jsonwebtoken` (cookie httpOnly `kpk_session`),
     `bcryptjs` (password), `otplib` (2FA TOTP, opsional — belum ada layar untuk mengaktifkannya).

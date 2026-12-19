@@ -2,7 +2,7 @@
 
 Web app akuntansi Kopi Parang, pengganti file Excel Laporan Keuangan 2026 v2.
 
-**Aplikasi terpisah.** Tidak terhubung ke Majoo maupun Parang-ops. Parang-ops mengurus barang
+**Aplikasi sendiri.** Tidak terhubung ke Majoo; boleh mengambil data dari Parang-ops bila dibutuhkan. Parang-ops mengurus barang
 (stok, resep, staf); aplikasi ini mengurus uang (omzet, jurnal, aset, pajak, laporan).
 Tiga angka bulanan dari Parang-ops diketik manual saat tutup buku.
 

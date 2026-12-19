@@ -46,8 +46,8 @@ src/
     negatif dalam kurung di laporan (`acct`), persen `pct`, tanggal Indonesia `tgl` ("12 Okt 2026").
 *   **Input uang** selalu `MoneyInput`: kosong = `null` (belum diisi), berbeda dengan `0`.
 *   **Bahasa UI: Indonesia**, singkat dan jelas. Pesan error dari server ditampilkan apa adanya.
-*   Jangan menambah tampilan, tombol, atau teks yang menyiratkan koneksi otomatis ke Parang-ops/Majoo.
-    Angka Parang-ops selalu "diketik manual".
+*   Jangan menambah tampilan, tombol, atau teks yang menyiratkan koneksi otomatis ke Majoo. Teks tentang
+    Parang-ops harus sesuai kenyataan: angka yang diketik manual disebut manual, yang diambil otomatis disebut otomatis.
 
 ## 4. Standar Styling
 *   **Pakai kelas rancangan original** dari `index.css`: `.top` (lewat `PageHeader`), `.panel`, `.kpis/.kpi`,

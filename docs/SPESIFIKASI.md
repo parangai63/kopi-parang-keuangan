@@ -17,9 +17,9 @@ Sistem Excel saat ini terdiri dari 18 sheet: 5 sheet input (Pengaturan, Omzet Ha
 - Rekap Omzet & KPI, Analisis Event, Rekonsiliasi Pajak (PBJT), Dashboard, dan daftar Review temuan
 - Tutup buku bulanan, hak akses per peran, riwayat perubahan, ekspor ke Excel/PDF
 
-**Di luar lingkup:** koneksi apa pun ke Majoo maupun ke Parang-ops (database, login, atau API bersama), stok per item, resep dan HPP per menu, absensi staf, penggajian, serta e-Faktur atau pelaporan pajak online.
+**Di luar lingkup:** koneksi apa pun ke Majoo, stok per item, resep dan HPP per menu, absensi staf, penggajian, serta e-Faktur atau pelaporan pajak online.
 
-**Aplikasi ini berdiri sendiri.** Kopi Parang punya dua aplikasi internal dengan tugas berbeda: Parang-ops mengurus barang dan operasional kedai, sedangkan aplikasi ini mengurus uang dan laporan keuangan. Keduanya tidak saling terhubung. Angka POS diambil dari laporan tutup kasir Majoo dan diinput manual. Tiga angka dari Parang-ops dipindahkan manual saat tutup buku, dengan aturan di bagian Batas dengan Parang-ops.
+**Aplikasi ini berdiri sendiri.** Kopi Parang punya dua aplikasi internal dengan tugas berbeda: Parang-ops mengurus barang dan operasional kedai, sedangkan aplikasi ini mengurus uang dan laporan keuangan. Keduanya boleh terhubung bila Keuangan membutuhkan data dari Parang-ops (keputusan 20 Des 2026). Angka POS diambil dari laporan tutup kasir Majoo dan diinput manual. Tiga angka dari Parang-ops dipindahkan manual saat tutup buku, dengan aturan di bagian Batas dengan Parang-ops.
 
 Acuan utama untuk tim: file Excel v2 tersebut. Jika ada perbedaan antara dokumen ini dan rumus di Excel, rumus Excel yang benar sampai disepakati lain.
 
@@ -64,9 +64,9 @@ Majoo dibaca dua kali dari laporan berbeda, dan Parang-ops hanya menyerahkan tig
 ### Aturan agar tidak bertabrakan
 
 - **Satu nota, dua catatan.** Nota belanja barang Stock List dicatat di Parang-ops (barang) dan di Keuangan (uang). Nomor nota ditulis di kedua aplikasi agar mudah dicocokkan.
-- **Ejaan nama sama persis.** Nama karyawan dan supplier di tabel Pihak memakai ejaan yang sama dengan master Staff dan Suppliers di Parang-ops. Tidak ada ID bersama; yang disamakan hanya nama.
+- **Ejaan nama sama persis.** Nama karyawan dan supplier di tabel Pihak memakai ejaan yang sama dengan master Staff dan Suppliers di Parang-ops. Yang disamakan nama; ID bersama boleh ditambahkan bila ada koneksi data.
 - **Majoo dibaca dari dua laporan berbeda.** Parang-ops dari laporan penjualan produk, Keuangan dari laporan tutup kasir. Selisih kecil wajar (diskon, void, pembulatan); di atas toleransi harus dicek.
-- **Terpisah secara teknis.** Repository, database (misalnya `kopiparang_keuangan`), subdomain, nama cookie sesi, variabel environment, dan jadwal backup masing-masing sendiri. Jika memakai server PostgreSQL yang sama, buat database dan user database terpisah; user Keuangan tidak boleh punya akses ke database Parang-ops, dan sebaliknya.
+- **Terpisah secara teknis.** Repository, database (misalnya `kopiparang_keuangan`), subdomain, nama cookie sesi, variabel environment, dan jadwal backup masing-masing sendiri. Jika memakai server PostgreSQL yang sama, buat database dan user database terpisah. Keuangan boleh mengambil data dari Parang-ops (API, import, atau akses baca) bila dibutuhkan.
 - **Akun terpisah.** Username dan password di aplikasi ini dikelola sendiri dan tidak disinkronkan dengan akun Parang-ops.
 - **Satu sumber per angka.** Nilai stok hanya dihitung di Parang-ops; laba, kas, dan utang hanya dihitung di Keuangan. Jangan menambah laporan keuangan di Parang-ops atau modul stok di Keuangan.
 
