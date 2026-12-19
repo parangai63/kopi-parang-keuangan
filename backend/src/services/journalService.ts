@@ -66,7 +66,7 @@ export async function listJournal(f: JournalFilters) {
   };
 }
 
-interface JournalInput {
+export interface JournalInput {
   date?: string;
   debitAccountId?: number;
   creditAccountId?: number;
@@ -78,7 +78,10 @@ interface JournalInput {
   partyId?: number | null;
 }
 
-async function validate(input: JournalInput) {
+/** Jurnal umum yang dibuat dari Aset Tetap: hanya boleh diubah/dibatalkan lewat asetnya. */
+export const ASSET_SOURCE = "fixed_asset";
+
+export async function validate(input: JournalInput) {
   const s = await getActiveSettings();
   if (!input.date) throw badRequest("Tanggal wajib diisi.");
   const date = fromISODate(input.date);
@@ -133,24 +136,7 @@ export async function createJournals(user: SessionUser, inputs: JournalInput[]) 
     try {
       return await prisma.$transaction(async (tx) => {
         const saved: { id: number; voucherNo: string }[] = [];
-        for (const v of valid) {
-          const voucherNo = await nextVoucherNo(tx);
-          const entry = await tx.journalEntry.create({
-            data: {
-              voucherNo, date: v.date, description: v.description, receiptNo: v.receiptNo, dueDate: v.dueDate, kind: "UMUM",
-              eventId: v.eventId, partyId: v.partyId, createdById: user.id, updatedById: user.id,
-              lines: {
-                create: [
-                  { accountId: v.debitId, debit: v.amount, credit: 0n },
-                  { accountId: v.creditId, debit: 0n, credit: v.amount },
-                ],
-              },
-            },
-            include,
-          });
-          await logAudit(tx, { userId: user.id, tableName: "journal_entries", recordId: entry.id, action: "CREATE", after: entry });
-          saved.push({ id: entry.id, voucherNo });
-        }
+        for (const v of valid) saved.push(await insertJournal(tx, user, v));
         return saved;
       });
     } catch (err) {
@@ -161,32 +147,66 @@ export async function createJournals(user: SessionUser, inputs: JournalInput[]) 
   throw new Error("Gagal membuat nomor bukti.");
 }
 
+export type ValidJournal = Awaited<ReturnType<typeof validate>>;
+
+/** Simpan satu jurnal umum yang sudah divalidasi, di dalam transaksi pemanggil. */
+export async function insertJournal(
+  tx: Prisma.TransactionClient, user: SessionUser, v: ValidJournal, source?: { type: string; ref: string },
+) {
+  const voucherNo = await nextVoucherNo(tx);
+  const entry = await tx.journalEntry.create({
+    data: {
+      voucherNo, date: v.date, description: v.description, receiptNo: v.receiptNo, dueDate: v.dueDate, kind: "UMUM",
+      eventId: v.eventId, partyId: v.partyId, createdById: user.id, updatedById: user.id,
+      sourceType: source?.type ?? null, sourceRef: source?.ref ?? null,
+      lines: {
+        create: [
+          { accountId: v.debitId, debit: v.amount, credit: 0n },
+          { accountId: v.creditId, debit: 0n, credit: v.amount },
+        ],
+      },
+    },
+    include,
+  });
+  await logAudit(tx, { userId: user.id, tableName: "journal_entries", recordId: entry.id, action: "CREATE", after: entry });
+  return { id: entry.id, voucherNo };
+}
+
+/** Ganti isi jurnal umum yang sudah divalidasi, di dalam transaksi pemanggil. */
+export async function replaceJournal(tx: Prisma.TransactionClient, user: SessionUser, id: number, v: ValidJournal) {
+  const existing = await tx.journalEntry.findUniqueOrThrow({ where: { id }, include });
+  await tx.journalLine.deleteMany({ where: { entryId: id } });
+  const entry = await tx.journalEntry.update({
+    where: { id },
+    data: {
+      date: v.date, description: v.description, receiptNo: v.receiptNo, dueDate: v.dueDate, eventId: v.eventId, partyId: v.partyId,
+      updatedById: user.id,
+      lines: {
+        create: [
+          { accountId: v.debitId, debit: v.amount, credit: 0n },
+          { accountId: v.creditId, debit: 0n, credit: v.amount },
+        ],
+      },
+    },
+    include,
+  });
+  await logAudit(tx, { userId: user.id, tableName: "journal_entries", recordId: id, action: "UPDATE", before: existing, after: entry });
+  return { id, voucherNo: entry.voucherNo };
+}
+
+const fromAsset = (e: { sourceType: string | null }, verb: string) => {
+  if (e.sourceType === ASSET_SOURCE) throw badRequest(`Jurnal ini dibuat dari menu Aset Tetap. ${verb} lewat menu Aset Tetap.`);
+};
+
 export async function updateJournal(user: SessionUser, id: number, input: JournalInput) {
   const s = await getActiveSettings();
   const existing = await prisma.journalEntry.findUnique({ where: { id }, include });
   if (!existing || existing.voidedAt) throw notFound("Jurnal tidak ditemukan.");
   if (existing.kind !== "UMUM") throw badRequest("Jurnal sistem tidak bisa diedit manual.");
+  fromAsset(existing, "Ubah pembelian aset");
   assertDateOpen(s, toISODate(existing.date));
   const v = await validate(input);
-  return prisma.$transaction(async (tx) => {
-    await tx.journalLine.deleteMany({ where: { entryId: id } });
-    const entry = await tx.journalEntry.update({
-      where: { id },
-      data: {
-        date: v.date, description: v.description, receiptNo: v.receiptNo, dueDate: v.dueDate, eventId: v.eventId, partyId: v.partyId,
-        updatedById: user.id,
-        lines: {
-          create: [
-            { accountId: v.debitId, debit: v.amount, credit: 0n },
-            { accountId: v.creditId, debit: 0n, credit: v.amount },
-          ],
-        },
-      },
-      include,
-    });
-    await logAudit(tx, { userId: user.id, tableName: "journal_entries", recordId: id, action: "UPDATE", before: existing, after: entry });
-    return { id, voucherNo: entry.voucherNo };
-  });
+  return prisma.$transaction((tx) => replaceJournal(tx, user, id, v));
 }
 
 /** Hapus = soft delete (voided_at). Hanya owner. */
@@ -195,6 +215,7 @@ export async function voidJournal(user: SessionUser, id: number) {
   const existing = await prisma.journalEntry.findUnique({ where: { id }, include });
   if (!existing || existing.voidedAt) throw notFound("Jurnal tidak ditemukan.");
   if (existing.kind !== "UMUM") throw badRequest("Jurnal sistem tidak bisa dibatalkan manual.");
+  fromAsset(existing, "Batalkan asetnya");
   assertDateOpen(s, toISODate(existing.date));
   await prisma.$transaction(async (tx) => {
     const entry = await tx.journalEntry.update({ where: { id }, data: { voidedAt: new Date(), voidedById: user.id } });

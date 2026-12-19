@@ -309,6 +309,7 @@ export function compute(input: EngineInput): EngineResult {
     id: j.id, voucherNo: j.voucherNo, date: j.date, month: +j.date.slice(5, 7), year: +j.date.slice(0, 4),
     debit: j.debit, credit: j.credit, amount: j.amount, description: j.description,
     event: j.event, party: j.party, receiptNo: j.receiptNo, kind: "UMUM",
+    ...(j.sourceType ? { sourceType: j.sourceType, sourceRef: j.sourceRef } : {}),
   }));
 
   // Jurnal 9: penyesuaian persediaan dari nilai stok akhir Parang-ops. Hanya untuk bulan yang

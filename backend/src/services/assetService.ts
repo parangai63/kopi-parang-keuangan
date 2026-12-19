@@ -10,16 +10,24 @@ import { assertDateOpen, getActiveSettings, getFirstFiscalYear } from "./setting
 import { computeLedger, loadEngineInput } from "./ledgerService";
 import { assertOpeningEditable } from "./masterDataService";
 import { logAudit } from "./auditService";
+import { ASSET_SOURCE, insertJournal, replaceJournal, validate as validateJournal, ValidJournal } from "./journalService";
 
 /** Daftar aset + jadwal penyusutan (dihitung mesin, Logika 8). */
 export async function listAssets() {
   const { result } = await computeLedger();
   const assets = result.assets;
+  const journals = await prisma.journalEntry.findMany({
+    where: { sourceType: ASSET_SOURCE, voidedAt: null }, include: { lines: true },
+  });
+  const purchase = Object.fromEntries(journals.map((e) => [e.sourceRef, {
+    id: e.id, voucherNo: e.voucherNo, creditAccountId: e.lines.find((l) => l.credit > 0n)?.accountId ?? null,
+    partyId: e.partyId, receiptNo: e.receiptNo ?? "", dueDate: e.dueDate ? toISODate(e.dueDate) : null,
+  }]));
   return {
     closedMonth: result.closedMonth,
     year: result.year,
     firstYear: await getFirstFiscalYear(),
-    assets,
+    assets: assets.map((a) => ({ ...a, purchase: a.id ? purchase[String(a.id)] ?? null : null })),
     totals: {
       cost: assets.reduce((s, a) => s + a.cost, 0),
       accumulated: assets.reduce((s, a) => s + a.accumulated, 0),
@@ -38,6 +46,8 @@ interface AssetInput {
   acquiredOn?: string;
   cost?: unknown;
   usefulLifeYears?: unknown;
+  /** Jurnal pembelian (K6): dibayar dari akun mana. Kosong = tanpa jurnal (mis. sudah dicatat di Jurnal). */
+  payment?: { creditAccountId?: number; partyId?: number | null; receiptNo?: string; dueDate?: string | null } | null;
 }
 
 /**
@@ -68,6 +78,7 @@ const rupiah = (n: number) => `Rp ${n.toLocaleString("id-ID")}`;
 async function saveAsset(
   user: SessionUser, before: AssetRow | null, after: Omit<AssetRow, "id"> | null,
   write: (tx: Prisma.TransactionClient) => Promise<AssetRow>, action: "CREATE" | "UPDATE" | "VOID",
+  journal?: (tx: Prisma.TransactionClient, assetId: number) => Promise<unknown>,
 ) {
   const firstYear = await getFirstFiscalYear();
   const isPrior = (a: { acquiredOn: Date } | null) => !!a && yearOf(toISODate(a.acquiredOn)) < firstYear;
@@ -99,6 +110,7 @@ async function saveAsset(
   return prisma.$transaction(async (tx) => {
     const row = await write(tx);
     await logAudit(tx, { userId: user.id, tableName: "fixed_assets", recordId: row.id, action, before: before ?? undefined, after: row });
+    if (journal) await journal(tx, row.id);
     for (const o of openings.filter((x) => x.before !== x.after)) {
       await tx.account.update({ where: { id: o.id }, data: { openingBalance: o.after } });
       await logAudit(tx, {
@@ -124,9 +136,36 @@ async function validate(i: AssetInput) {
   return { name, acquiredOn, cost, usefulLifeYears: life, accountId: account?.id ?? null };
 }
 
+const linkedJournal = (assetId: number) => prisma.journalEntry.findFirst({
+  where: { sourceType: ASSET_SOURCE, sourceRef: String(assetId), voidedAt: null }, include: { lines: true },
+});
+
+/**
+ * Jurnal pembelian aset: Dr Peralatan / Cr akun pembayaran, sebesar harga perolehan dan pada tanggal perolehan.
+ * Aturan jurnal biasa ikut berlaku (bulan terbuka, nota wajib, jatuh tempo). Alat lama tidak dijurnal (saldo awal).
+ */
+async function purchaseJournal(
+  data: { name: string; acquiredOn: Date; cost: bigint; accountId: number | null },
+  payment: NonNullable<AssetInput["payment"]>,
+): Promise<ValidJournal> {
+  if (yearOf(toISODate(data.acquiredOn)) < (await getFirstFiscalYear())) {
+    throw badRequest("Alat lama masuk lewat saldo awal, jadi tidak dibuatkan jurnal pembelian. Kosongkan pilihan \"Dibayar dari\".");
+  }
+  if (!data.accountId) throw badRequest("Akun Peralatan tidak ditemukan.");
+  return validateJournal({
+    date: toISODate(data.acquiredOn), debitAccountId: data.accountId, creditAccountId: payment.creditAccountId,
+    amount: data.cost.toString(), description: `Pembelian aset: ${data.name}`, receiptNo: payment.receiptNo,
+    dueDate: payment.dueDate, partyId: payment.partyId,
+  });
+}
+
 export async function createAsset(user: SessionUser, i: AssetInput) {
   const data = await validate(i);
-  return saveAsset(user, null, data, (tx) => tx.fixedAsset.create({ data: { ...data, createdById: user.id, updatedById: user.id } }), "CREATE");
+  const v = i.payment ? await purchaseJournal(data, i.payment) : null;
+  return saveAsset(
+    user, null, data, (tx) => tx.fixedAsset.create({ data: { ...data, createdById: user.id, updatedById: user.id } }), "CREATE",
+    v ? (tx, id) => insertJournal(tx, user, v, { type: ASSET_SOURCE, ref: String(id) }) : undefined,
+  );
 }
 
 async function loadEditable(id: number) {
@@ -140,10 +179,27 @@ async function loadEditable(id: number) {
 export async function updateAsset(user: SessionUser, id: number, i: AssetInput) {
   const before = await loadEditable(id);
   const data = await validate(i);
-  return saveAsset(user, before, data, (tx) => tx.fixedAsset.update({ where: { id }, data: { ...data, updatedById: user.id } }), "UPDATE");
+  const linked = await linkedJournal(id);
+  // Jurnal yang sudah ada ikut disamakan (tanggal, harga, nama); pembayaran lama dipakai bila form tidak mengirimnya.
+  const payment = i.payment ?? (linked ? {
+    creditAccountId: linked.lines.find((l) => l.credit > 0n)?.accountId, partyId: linked.partyId,
+    receiptNo: linked.receiptNo ?? undefined, dueDate: linked.dueDate ? toISODate(linked.dueDate) : null,
+  } : null);
+  const v = payment ? await purchaseJournal(data, payment) : null;
+  return saveAsset(
+    user, before, data, (tx) => tx.fixedAsset.update({ where: { id }, data: { ...data, updatedById: user.id } }), "UPDATE",
+    v ? (tx) => linked ? replaceJournal(tx, user, linked.id, v) : insertJournal(tx, user, v, { type: ASSET_SOURCE, ref: String(id) }) : undefined,
+  );
 }
 
 export async function voidAsset(user: SessionUser, id: number) {
   const before = await loadEditable(id);
-  return saveAsset(user, before, null, (tx) => tx.fixedAsset.update({ where: { id }, data: { voidedAt: new Date(), updatedById: user.id } }), "VOID");
+  const linked = await linkedJournal(id);
+  return saveAsset(
+    user, before, null, (tx) => tx.fixedAsset.update({ where: { id }, data: { voidedAt: new Date(), updatedById: user.id } }), "VOID",
+    linked ? async (tx) => {
+      const entry = await tx.journalEntry.update({ where: { id: linked.id }, data: { voidedAt: new Date(), voidedById: user.id } });
+      await logAudit(tx, { userId: user.id, tableName: "journal_entries", recordId: linked.id, action: "VOID", before: linked, after: entry });
+    } : undefined,
+  );
 }

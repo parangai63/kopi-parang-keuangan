@@ -85,11 +85,14 @@ export const reconciliationApi = {
   void: (id: number) => api<Id>(`/cash-reconciliations/${id}/void`, { method: "POST" }),
 };
 
+/** Dibayar dari akun mana; null = tanpa jurnal pembelian. */
+export type AssetPayment = { creditAccountId: number; partyId: number | null; receiptNo: string; dueDate: string | null } | null;
+type AssetBody = { name: string; acquiredOn: string; cost: number | null; usefulLifeYears: number; payment?: AssetPayment };
 export const assetApi = {
   list: () => api<AssetList>("/assets"),
-  create: (body: { name: string; acquiredOn: string; cost: number | null; usefulLifeYears: number }) =>
+  create: (body: AssetBody) =>
     api<Id>("/assets", { method: "POST", body }),
-  update: (id: number, body: { name: string; acquiredOn: string; cost: number | null; usefulLifeYears: number }) =>
+  update: (id: number, body: AssetBody) =>
     api<Id>(`/assets/${id}`, { method: "PUT", body }),
   void: (id: number) => api<Id>(`/assets/${id}/void`, { method: "POST" }),
 };

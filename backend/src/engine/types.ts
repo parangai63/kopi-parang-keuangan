@@ -86,6 +86,9 @@ export interface EngineJournal {
   receiptNo: string;
   /** jatuh tempo utang/piutang; tidak dipakai mesin laporan (lihat partyBalance.ts) */
   dueDate?: string | null;
+  /** jurnal umum yang dibuat dari modul lain, mis. "fixed_asset" + id aset; tidak dipakai rumus */
+  sourceType?: string;
+  sourceRef?: string;
 }
 
 export interface EngineAsset {

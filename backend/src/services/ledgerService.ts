@@ -80,6 +80,7 @@ export async function loadEngineInput(db: Db = prisma, settingsArg?: Setting, cl
         party: e.party?.name ?? "",
         receiptNo: e.receiptNo ?? "",
         dueDate: e.dueDate ? toISODate(e.dueDate) : null,
+        ...(e.sourceType ? { sourceType: e.sourceType, sourceRef: e.sourceRef ?? "" } : {}),
       };
     }),
     assets: assets.map((a) => ({

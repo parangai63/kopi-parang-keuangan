@@ -1,5 +1,13 @@
 # Perubahan
 
+## 20 Desember 2026: beli aset cukup dicatat sekali
+
+- Form **Aset Tetap** punya isian **Dibayar dari** (kas/bank atau utang), pihak, nomor nota, dan jatuh tempo. Jurnal
+  pembeliannya (Dr Peralatan) dibuat otomatis, ikut berubah bila asetnya diubah, dan ikut batal bila asetnya dibatalkan.
+- Jurnal itu ditandai "dari Aset Tetap" di menu Jurnal dan hanya bisa diubah lewat asetnya. Pembelian yang sudah
+  dijurnal sendiri: pilih "Sudah dicatat di Jurnal". Alat lama tetap tanpa jurnal (saldo awal). Tidak perlu migrasi.
+- Aturan repo: koneksi ke Parang-ops kini diperbolehkan untuk data yang dibutuhkan (Majoo tetap tidak).
+
 ## 17 Desember 2026: pelunasan supplier di Arus Kas
 
 - Pelunasan Utang Usaha tidak lagi selalu masuk "beban operasional lainnya", tetapi mengikuti asal tagihannya (bahan baku,

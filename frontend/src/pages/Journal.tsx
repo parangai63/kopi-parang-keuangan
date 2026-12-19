@@ -62,8 +62,8 @@ export default function JournalPage() {
   const isOwner = user?.role === "OWNER";
   const canEdit = isOwner || user?.role === "ADMIN";
   // Sama dengan assertDateOpen di server: hanya tahun buku aktif dan bulan yang belum ditutup.
-  const editable = (j: { kind: string; id?: number; year: number; month: number }) =>
-    j.kind === "UMUM" && !!j.id && j.year === user?.fiscalYear && j.month > (user?.closedMonth ?? 0);
+  const editable = (j: { kind: string; id?: number; year: number; month: number; sourceType?: string }) =>
+    j.kind === "UMUM" && j.sourceType !== "fixed_asset" && !!j.id && j.year === user?.fiscalYear && j.month > (user?.closedMonth ?? 0);
 
   // Baris yang barusan disimpan: disorot sebentar dan digulir ke tengah layar setelah daftar dimuat ulang.
   const [savedId, setSavedId] = useState<number | null>(null);
@@ -245,6 +245,7 @@ export default function JournalPage() {
                   <td className="ket">
                     {j.description}
                     {j.event && <> <Pill tone="tag">{j.event}</Pill></>}
+                    {j.sourceType === "fixed_asset" && <> <Pill tone="tag">dari Aset Tetap</Pill></>}
                     {j.party && <span className="note"> · {j.party}</span>}
                     {j.receiptNo && <span className="note"> · {/^\s*tanpa nota/i.test(j.receiptNo) ? "" : "nota "}{j.receiptNo}</span>}
                     {j.missingReceipt && (d.receiptRequiredFrom > 0 || f.receipt) && <> <Pill tone="wait">belum ada nota</Pill></>}

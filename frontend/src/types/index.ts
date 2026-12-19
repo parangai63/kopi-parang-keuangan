@@ -175,6 +175,8 @@ export interface LedgerEntry {
   party: string;
   receiptNo: string;
   kind: JournalKind;
+  /** "fixed_asset" = jurnal pembelian dari menu Aset Tetap: diubah/dibatalkan lewat asetnya */
+  sourceType?: string;
   isInventoryAdjustment?: boolean;
 }
 
@@ -431,6 +433,8 @@ export interface AssetSchedule {
   /** akumulasi s.d. bulan tutup buku, termasuk priorAccumulated */
   accumulated: number;
   bookValue: number;
+  /** jurnal pembelian yang dibuat dari form aset (K6); null = tidak ada (dijurnal manual atau alat lama) */
+  purchase?: AssetPurchase | null;
 }
 
 /** Saldo kas menurut aplikasi pada satu tanggal (backend/src/engine/cashBalance.ts). */
@@ -480,6 +484,15 @@ export interface PartyBalanceData {
   date: string;
   totals: { payable: number; receivable: number };
   rows: PartyBalanceRow[];
+}
+
+export interface AssetPurchase {
+  id: number;
+  voucherNo: string;
+  creditAccountId: number | null;
+  partyId: number | null;
+  receiptNo: string;
+  dueDate: string | null;
 }
 
 export interface AssetList {
