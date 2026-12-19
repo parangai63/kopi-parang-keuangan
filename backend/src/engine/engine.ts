@@ -454,11 +454,68 @@ export function compute(input: EngineInput): EngineResult {
   };
   const cashFlowLines: Record<string, number[]> = Object.fromEntries(CASH_FLOW_LINES.map((l) => [l, Array(13).fill(0)]));
   const taxPaidPerJournal = Array(13).fill(0);
+  // Akun perantara: baris arus kasnya ikut ISI akun, bukan akunnya sendiri (spesifikasi Logika 6).
+  // Sewa dibayar di muka: ikut beban tempat saldo itu dibebankan (amortisasi), pihak yang sama lebih dulu.
+  const addTo = (w: Map<string, number>, line: string, v: number) => w.set(line, (w.get(line) ?? 0) + v);
+  const releases = all.filter((j) => j.credit === ACC.DIBAYAR_DIMUKA && A[j.debit].cashCategory !== "KAS" && A[j.debit].cashFlowLine);
+  const splitPrepaid = (party: string, amount: number): Map<string, number> => {
+    const same = releases.filter((r) => r.party === party);
+    const out = new Map<string, number>();
+    const weights = new Map<string, number>();
+    for (const r of same.length ? same : releases) addTo(weights, A[r.debit].cashFlowLine!, r.amount);
+    const total = [...weights.values()].reduce((x, y) => x + y, 0);
+    if (!total) return out.set(A[ACC.DIBAYAR_DIMUKA].cashFlowLine ?? "OP6", amount);
+    // Dibulatkan ke rupiah; sisa pembulatan masuk baris terakhir supaya jumlahnya tetap persis.
+    let rest = amount;
+    [...weights].forEach(([line, w], i, list) => {
+      const v = i === list.length - 1 ? rest : Math.round((amount * w) / total);
+      addTo(out, line, v);
+      rest -= v;
+    });
+    return out;
+  };
+  // Utang usaha: pelunasan memotong pembelian kredit paling lama dulu per pihak, sama seperti menu Utang & Piutang.
+  // Pelunasan tanpa pembelian kredit di tahun ini (utang dari saldo awal) dianggap utang bahan baku.
+  const payableLines = new Map<LedgerEntry, Map<string, number>>();
+  const bills = new Map<string, { line: string; left: number }[]>();
+  const payableJournals = all
+    .filter((j) => (j.debit === ACC.UTANG_USAHA) !== (j.credit === ACC.UTANG_USAHA))
+    .sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : Number(x.debit === ACC.UTANG_USAHA) - Number(y.debit === ACC.UTANG_USAHA)));
+  for (const j of payableJournals) {
+    const queue = bills.get(j.party) ?? [];
+    bills.set(j.party, queue);
+    if (j.credit === ACC.UTANG_USAHA) {
+      if (A[j.debit].cashCategory === "KAS") continue;
+      const lines = j.debit === ACC.DIBAYAR_DIMUKA
+        ? splitPrepaid(j.party, j.amount)
+        : new Map([[A[j.debit].cashFlowLine ?? "OP6", j.amount]]);
+      for (const [line, left] of lines) queue.push({ line, left });
+      continue;
+    }
+    const used = new Map<string, number>();
+    let left = j.amount;
+    while (left > 0 && queue.length) {
+      const take = Math.min(left, queue[0].left);
+      addTo(used, queue[0].line, take);
+      left -= take;
+      queue[0].left -= take;
+      if (queue[0].left <= 0) queue.shift();
+    }
+    if (left > 0) addTo(used, "OP3", left);
+    payableLines.set(j, used);
+  }
   for (const j of all) {
     const ce = cashEffect(j);
     if (!ce) continue;
     if (ce.counter === ACC.PAJAK_RESTORAN) taxPaidPerJournal[j.month] -= ce.effect;
     if (j.month > BLN) continue;
+    const split = ce.effect >= 0 ? undefined
+      : ce.counter === ACC.UTANG_USAHA ? payableLines.get(j)
+      : ce.counter === ACC.DIBAYAR_DIMUKA ? splitPrepaid(j.party, j.amount) : undefined;
+    if (split) {
+      for (const [line, v] of split) if (cashFlowLines[line]) cashFlowLines[line][j.month] -= v;
+      continue;
+    }
     const line = A[ce.counter].cashFlowLine;
     if (line && cashFlowLines[line]) cashFlowLines[line][j.month] += ce.effect;
   }

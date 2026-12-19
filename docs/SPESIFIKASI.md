@@ -239,6 +239,10 @@ Akun pendapatan dibaca sebagai −mutasi, akun beban sebagai +mutasi.
 - Ambil setiap jurnal yang **tepat satu** sisinya akun berkategori KAS (Kas Tunai, Kas Bank, Kas Warung). Jurnal kas-ke-kas (pindah dana) dan jurnal tanpa kas diabaikan.
 - Akun lawan = sisi yang bukan kas. Efek kas = +nominal jika kas di sisi debet, −nominal jika kas di sisi kredit.
 - Kelompokkan efek kas menurut `cash_flow_line` akun lawan: OP1 penerimaan dari pelanggan, OP2 lain-lain bersih, OP3 bahan baku & penyajian, OP4 gaji, OP5 sewa, OP6 beban operasional lain, OP7 PBJT, IN1 pembelian peralatan, FN1 prive, FN2 setoran modal, FN3 utang.
+- Pengecualian, supaya barisnya sesuai isi pembayaran (total kas tidak berubah):
+  - Bayar **Utang Usaha Lancar**: ikut akun yang dulu dibeli secara kredit, dipotong dari pembelian paling lama per pihak (aturan yang sama dengan menu Utang & Piutang). Bila tidak ada pembelian kredit di tahun itu (utang dari saldo awal), masuk OP3. Alat yang dibeli kredit masuk IN1.
+  - Bayar **Beban Dibayar di Muka**: ikut akun beban tempat saldo itu dibebankan (amortisasi), mis. sewa masuk OP5. Bila amortisasinya belum dicatat, tetap di baris akunnya (OP6).
+  - Sheet ARUS KAS di cadangan Excel v2 tetap memakai rumus lama, jadi rincian barisnya bisa berbeda dari web.
 - Kas awal Januari = Σ saldo awal akun KAS; kas awal bulan berikutnya = kas akhir bulan sebelumnya; kas akhir = kas awal + kenaikan bersih.
 - Cek: kas akhir harus sama dengan Σ saldo akhir akun KAS.
 

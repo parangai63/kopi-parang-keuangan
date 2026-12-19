@@ -6,7 +6,8 @@ import { badRequest } from "../utils/httpError";
 import { BULAN } from "../engine/engine";
 import { computeReport } from "./ledgerService";
 import { getFirstFiscalYear } from "./settingsService";
-import { yearOf } from "../utils/dates";
+import { listPartyBalances } from "./partyBalanceService";
+import { todayJakarta, yearOf } from "../utils/dates";
 import { logAudit } from "./auditService";
 
 export interface NoteSection {
@@ -31,8 +32,8 @@ export const DEFAULT_SECTIONS: NoteSection[] = [
     body:
       "a. Pendapatan cafe diakui sebesar omzet bersih harian (omzet POS dikurangi selisih tunai yang tak terjelaskan dan selisih EDC). Konsumsi pemilik (bill owner) diperlakukan sebagai prive.\n" +
       "b. Pajak restoran (PBJT) disajikan sebagai pengurang pendapatan. Estimasi kurang bayar diakui sebagai Utang Pajak Daerah bila diaktifkan di Pengaturan.\n" +
-      "c. Persediaan: saat ini pembelian bahan baku langsung dibebankan. Mulai bulan berikutnya disarankan stok opname akhir bulan sehingga HPP = persediaan awal + pembelian − persediaan akhir.\n" +
-      "d. Aset tetap dicatat sebesar harga perolehan dan disusutkan garis lurus mulai bulan setelah perolehan. Masa manfaat: 4 tahun (peralatan & perabot), 5 tahun (kulkas).",
+      "c. Persediaan: {catatan_persediaan}\n" +
+      "d. Aset tetap dicatat sebesar harga perolehan dan disusutkan garis lurus mulai bulan setelah perolehan.{catatan_masa_manfaat}",
   },
   {
     title: "KAS DAN SETARA KAS",
@@ -44,7 +45,7 @@ export const DEFAULT_SECTIONS: NoteSection[] = [
     title: "PIUTANG",
     body:
       "Piutang usaha Rp {piutang_usaha} merupakan omzet yang belum diterima (setoran tunai H+1 / settlement EDC). " +
-      "Piutang lain-lain Rp {piutang_lain} terdiri dari bon karyawan dan pinjaman pihak lain, termasuk pinjaman pemilik.",
+      "Piutang lain-lain Rp {piutang_lain}.{catatan_piutang_tempo}",
   },
   {
     title: "ASET TETAP",
@@ -93,6 +94,25 @@ async function noteVariables(asOf?: string) {
       : recorded ? "Omzet yang dilaporkan untuk PBJT sama dengan omzet tercatat." : "",
     unfiled ? `Data SSPD belum diisi untuk ${unfiled} bulan.` : "",
   ].filter(Boolean).join(" ") || "Belum ada data SSPD.";
+  // Persediaan: bulan yang nilai stok akhirnya sudah diisi di Tutup Buku vs yang belum.
+  const noStock: string[] = [];
+  for (let m = 1; m <= BLN; m++) if (R.opsCheck[m]?.stockValue == null) noStock.push(BULAN[m - 1]);
+  const stockPolicy = "HPP = persediaan awal + pembelian − persediaan akhir, dengan nilai stok akhir bulan yang diisi saat tutup buku.";
+  const inventoryNote = !BLN || !noStock.length ? stockPolicy
+    : noStock.length === BLN ? "pembelian bahan baku langsung dibebankan karena nilai stok akhir bulan belum diisi."
+    : `${stockPolicy} Untuk ${noStock.join(", ")} nilai stok belum diisi, sehingga pembelian langsung dibebankan.`;
+  const lives = new Map<number, string[]>();
+  for (const a of R.assets) lives.set(a.usefulLifeYears, [...(lives.get(a.usefulLifeYears) ?? []), a.name]);
+  const lifeNote = [...lives].sort(([a], [b]) => a - b).map(([y, names]) => `${y} tahun (${names.join(", ")})`).join("; ");
+  // Piutang lewat jatuh tempo per tanggal laporan.
+  const today = todayJakarta();
+  const reportDate = asOf ?? (BLN ? `${R.year}-${String(BLN).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}` : null);
+  const late = reportDate
+    ? (await listPartyBalances(reportDate < today ? reportDate : today)).rows.filter((r) => r.kind === "PIUTANG" && r.overdue > 0)
+    : [];
+  const lateNote = late.length
+    ? ` Piutang lewat jatuh tempo Rp ${rupiah(late.reduce((a, r) => a + r.overdue, 0))} (${late.map((r) => r.party).join(", ")}); belum dibentuk cadangan kerugian piutang.`
+    : "";
   const worstEvent = R.events.filter((e) => e.profit < 0).sort((a, b) => a.profit - b.profit)[0];
   const vars: { key: string; label: string; value: string }[] = [
     { key: "usaha", label: "Nama usaha", value: settings.businessName },
@@ -110,6 +130,9 @@ async function noteVariables(asOf?: string) {
     },
     { key: "piutang_usaha", label: "Piutang usaha", value: rupiah(B.receivables) },
     { key: "piutang_lain", label: "Piutang lain-lain", value: rupiah(B.otherReceivables) },
+    { key: "catatan_piutang_tempo", label: "Kalimat otomatis bila ada piutang lewat jatuh tempo", value: lateNote },
+    { key: "catatan_persediaan", label: "Kalimat otomatis kebijakan persediaan (nilai stok Tutup Buku)", value: inventoryNote },
+    { key: "catatan_masa_manfaat", label: "Kalimat otomatis masa manfaat dari Daftar Aset Tetap", value: lifeNote ? ` Masa manfaat: ${lifeNote}.` : "" },
     { key: "aset_harga", label: "Harga perolehan aset tetap", value: rupiah(B.equipment) },
     { key: "aset_akumulasi", label: "Akumulasi penyusutan", value: rupiah(-B.accumulatedDepreciation) },
     {

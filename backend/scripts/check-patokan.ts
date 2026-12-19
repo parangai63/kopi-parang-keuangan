@@ -207,5 +207,31 @@ const carried = partyBalancesAt(nextYear, carryForwardParties(pr), "2027-01-31")
 flag("Tahun berikutnya: sisa dan jatuh tempo per pihak terbawa", JSON.stringify(carried.map((r) => [r.party, r.balance])) === JSON.stringify(pr.map((r) => [r.party, r.balance]))
   && carried.find((r) => r.party === "Toko A")!.items[0].dueDate === "2026-02-15");
 
+console.log("\n== Skenario: baris arus kas mengikuti isi utang & sewa di muka ==");
+const DM = "Beban Dibayar di Muka";
+const cf = (journal: ReturnType<typeof jr>[], closedMonth = 12) =>
+  compute({ ...pb, settings: { ...pb.settings, closedMonth }, daily: [], assets: [], taxFilings: {}, ops: {}, accounts: small.accounts, journal });
+const lineOf = (r: ReturnType<typeof cf>, l: string, m: number) => r.cashFlowLines[l][m];
+const C1 = cf([
+  jr("2026-02-01", "Biaya Bahan Baku", UU, 1000, "Toko A"), jr("2026-02-02", "Peralatan", UU, 600, "Toko A"),
+  jr("2026-03-01", UU, "Kas Bank", 1000, "Toko A"), jr("2026-04-01", UU, "Kas Bank", 600, "Toko A"),
+  jr("2026-05-01", UU, "Kas Bank", 300, "Toko B"),
+]);
+check("Bayar utang bahan (paling lama) → bahan baku", lineOf(C1, "OP3", 3), -1000);
+check("Bayar utang alat → pembelian peralatan", lineOf(C1, "IN1", 4), -600);
+check("Bayar utang saldo awal → bahan baku", lineOf(C1, "OP3", 5), -300);
+const C2 = cf([
+  jr("2026-01-02", DM, "Kas Bank", 1000, ""), jr("2026-01-31", "Biaya Sewa Tempat", DM, 200, ""),
+  jr("2026-02-01", DM, UU, 900, "Pemilik ruko"), jr("2026-02-28", "Biaya Sewa Tempat", DM, 200, ""),
+  jr("2026-03-01", UU, "Kas Bank", 900, "Pemilik ruko"),
+]);
+check("Sewa di muka → sewa", lineOf(C2, "OP5", 1), -1000);
+check("Sewa di muka yang diutang, saat dibayar → sewa", lineOf(C2, "OP5", 3), -900);
+const C3 = cf([jr("2026-01-02", DM, "Kas Bank", 1000, ""), jr("2026-01-31", "Biaya Sewa Tempat", DM, 100, ""), jr("2026-01-31", "Biaya Tagihan Bulanan", DM, 200, "")]);
+check("Isi campuran dibagi, jumlah tetap persis", lineOf(C3, "OP5", 1) + lineOf(C3, "OP6", 1), -1000);
+check("Isi campuran: bagian sewa", lineOf(C3, "OP5", 1), -333);
+check("Belum ada amortisasi → baris akunnya", lineOf(cf([jr("2026-01-02", DM, "Kas Bank", 1000, "")]), "OP6", 1), -1000);
+for (const r of [C1, C2, C3]) check("Kas akhir arus kas = saldo kas", r.cashFlow[12].closing, r.cashLedgerTotal);
+
 console.log(fail ? `\n${fail} angka tidak cocok.` : "\nSemua angka cocok dengan Excel v2, dan skenario Parang-ops & tahun baru lolos.");
 process.exit(fail ? 1 : 0);

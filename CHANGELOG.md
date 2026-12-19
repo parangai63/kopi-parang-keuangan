@@ -1,5 +1,14 @@
 # Perubahan
 
+## 19 Desember 2026: baris arus kas dan teks CALK
+
+- **Arus kas**: bayar utang supplier masuk ke baris barang yang dulu dibeli (bahan baku, peralatan, dst.), dan sewa
+  dibayar di muka masuk "Pembayaran sewa"; dulu keduanya masuk "beban operasional lainnya". Kas akhir, laba rugi, dan
+  neraca tidak berubah. Alat yang dibeli kredit kini masuk aktivitas investasi. Aturan: spesifikasi Logika 6.
+- **CALK**: kebijakan persediaan, masa manfaat aset, dan piutang lewat jatuh tempo memakai kalimat otomatis dari data
+  (`{catatan_persediaan}`, `{catatan_masa_manfaat}`, `{catatan_piutang_tempo}`).
+- `engine.ts` berubah hanya di pengelompokan baris arus kas. Tidak perlu migrasi.
+
 ## 18 Desember 2026: perbaikan dari simulasi omzet Rp100–200 juta/bulan
 
 - **Utang/piutang wajib pihak**: jurnal ke akun utang/piutang (kecuali Utang PBJT) ditolak tanpa pihak, di form dan server.
