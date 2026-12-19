@@ -108,9 +108,9 @@ Ada 8 modul input dan 12 modul laporan. Hampir setiap modul punya padanan sheet 
 | Jurnal | JURNAL | Form satu transaksi: tanggal, akun debet, akun kredit (dropdown dari daftar akun), nominal, keterangan, nomor nota, tag event, pihak. Nomor bukti otomatis (JU-0001 dst). Tombol cepat Pindah kas, Prive, Setoran modal, dan Bayar gaji: pengguna memilih kasnya, akun debet/kredit diisi aplikasi; gaji yang dipotong bon disimpan sekaligus sebagai dua jurnal (Beban Gaji / Kas dan Beban Gaji / Piutang Lainnya). Filter per bulan, akun, event, jenis, dan pengeluaran yang belum ada notanya (Logika 17). Lampiran foto nota (opsional, fase 4). |
 | Cocokkan Saldo | (baru) | Per akun kas dan tanggal: saldo menurut aplikasi, saldo sebenarnya (mutasi bank atau hitung fisik), selisih, dan penjelasannya. Riwayat bisa diekspor. |
 | Aset Tetap | ASET TETAP | Nama aset, tanggal perolehan, harga, masa manfaat (tahun). Jadwal penyusutan per bulan dan nilai buku tampil otomatis. |
-| Pihak | (baru) | Daftar karyawan dan supplier. Ejaan nama harus sama dengan master Staff dan Suppliers di Parang-ops. Dipakai untuk bon karyawan, utang/piutang, dan pihak di jurnal. |
+| Pihak | (baru) | Daftar karyawan dan supplier. Ejaan nama harus sama dengan master Staff dan Suppliers di Parang-ops. Dipakai untuk bon karyawan, utang/piutang, dan pihak di jurnal. Pinjaman bisa diisi cicilan pokok per bulan. |
 | Daftar Akun | AKUN | Kode, nama, kelompok, pos laporan, saldo normal, kategori arus kas, baris arus kas, saldo awal, rincian saldo awal per pihak. |
-| Pengaturan | PENGATURAN | Nama usaha, tahun buku, bulan tutup buku, tarif PBJT, harga termasuk pajak (ya/tidak), akui estimasi PBJT kurang bayar (ya/tidak), target omzet, batas rasio biaya, batas selisih tunai, batas nota wajib, toleransi cek Parang-ops. |
+| Pengaturan | PENGATURAN | Nama usaha, tahun buku, bulan tutup buku, tarif PBJT, harga termasuk pajak (ya/tidak), akui estimasi PBJT kurang bayar (ya/tidak), target omzet, batas rasio biaya, batas selisih tunai, batas nota wajib, nama penyusun dan penyetuju laporan, toleransi cek Parang-ops. |
 | Tutup Buku | (baru) | Wizard bulanan: cek status omzet harian, konfirmasi tagihan rutin, input SSPD PBJT, input 3 angka dari Parang-ops, pratinjau jurnal otomatis, cek kesehatan data, kunci bulan. Riwayat cek dengan Parang-ops per bulan. |
 
 ### Modul laporan (hanya baca, bisa diekspor)
@@ -137,10 +137,10 @@ Semua nominal disimpan sebagai bilangan bulat Rupiah (`BIGINT`), bukan desimal a
 
 | Tabel | Kolom penting | Catatan |
 | --- | --- | --- |
-| `settings` | business\_name, fiscal\_year, closed\_month (1–12), pbjt\_rate, price\_includes\_tax (bool), accrue\_pbjt (bool), revenue\_target, food\_cost\_limit, payroll\_limit, occupancy\_limit, prime\_cost\_limit, net\_margin\_target, cash\_diff\_threshold (default 50.000), receipt\_required\_from (default 0 = nota tidak wajib), ops\_purchase\_tolerance\_pct (default 5%), ops\_sales\_tolerance\_pct (default 2%) | Satu baris per tahun buku. |
+| `settings` | business\_name, fiscal\_year, closed\_month (1–12), pbjt\_rate, price\_includes\_tax (bool), accrue\_pbjt (bool), revenue\_target, food\_cost\_limit, payroll\_limit, occupancy\_limit, prime\_cost\_limit, net\_margin\_target, cash\_diff\_threshold (default 50.000), receipt\_required\_from (default 0 = nota tidak wajib), prepared\_by, approved\_by, ops\_purchase\_tolerance\_pct (default 5%), ops\_sales\_tolerance\_pct (default 2%) | Satu baris per tahun buku. |
 | `accounts` | code (unik), name (unik), group (ASET, LIABILITAS, EKUITAS, PENDAPATAN, BEBAN), report\_line, normal\_side (D/K), cash\_category (KAS, OPERASI, INVESTASI, PENDANAAN, NONKAS), cash\_flow\_line (OP1–OP7, IN1, FN1–FN3), opening\_balance, description, is\_active | Data awal: 35 akun dari sheet AKUN (lihat Lampiran). Akun yang sudah dipakai tidak boleh dihapus, hanya dinonaktifkan. |
 | `opening_balance_details` | account\_id, party\_id, amount | Rincian saldo awal piutang dan utang per pihak. |
-| `parties` | name (unik), type (karyawan, supplier, pemberi pinjaman, owner, lainnya), is\_active | Pengganti kolom "Sub Akun / Pihak" yang sekarang diketik bebas. Ejaan nama sama dengan master Parang-ops; tidak ada ID atau tabel bersama. |
+| `parties` | name (unik), type (karyawan, supplier, pemberi pinjaman, owner, lainnya), is\_active, monthly\_installment (boleh kosong) | Pengganti kolom "Sub Akun / Pihak" yang sekarang diketik bebas. Ejaan nama sama dengan master Parang-ops; tidak ada ID atau tabel bersama. |
 | `events` | name, start\_date, notes | Pengganti kolom "Tag Event" yang sekarang diketik bebas. |
 | `journal_entries` | voucher\_no (unik, JU-0001), date, description, receipt\_no, kind (UMUM, OTOMATIS, PENYESUAIAN), due\_date (jatuh tempo, boleh kosong), event\_id, party\_id, source\_type, source\_ref | `receipt_no` = nomor nota, untuk dicocokkan dengan Stock Purchase di Parang-ops. `source_*` diisi untuk jurnal otomatis, misalnya `daily_sales:2026-01`, `depreciation:2026-01`, `inventory:2026-10`. |
 | `journal_lines` | entry\_id, account\_id, debit, credit | Simpan sebagai baris debet/kredit agar bisa menampung transaksi majemuk nanti. Form tetap sederhana (1 debet, 1 kredit), jadi tiap transaksi = 2 baris. Validasi: total debet = total kredit per entri. |
@@ -231,6 +231,11 @@ Akun pendapatan dibaca sebagai −mutasi, akun beban sebagai +mutasi.
 - Aset lancar: kas tunai, kas bank, kas warung, piutang usaha (cafe + non cafe), piutang lain-lain, persediaan, perlengkapan, beban dibayar di muka.
 - Aset tidak lancar: peralatan dan akumulasi penyusutan (tampil negatif sebagai pengurang).
 - Liabilitas dan ekuitas dibaca sebagai −saldo. Jangka pendek: utang usaha, utang PBJT, utang lain-lain. Jangka panjang: utang usaha jangka panjang.
+- Utang dan piutang per pihak (Logika 18) dibagi menurut jatuh tempo 12 bulan setelah tanggal kolom. Bagian ≤ 12 bulan = yang terbesar dari 12 × cicilan pokok per bulan (menu Pihak) dan tagihan yang jatuh temponya ≤ 12 bulan, paling banyak sebesar sisanya. Utang dagang dan piutang pelanggan hanya memakai jatuh tempo.
+  - Tanpa cicilan dan jatuh tempo: Utang Usaha Jangka Panjang dianggap > 12 bulan (Neraca memberi keterangan), akun lain dianggap ≤ 12 bulan.
+  - Bagian ≤ 12 bulan dari utang jangka panjang tampil di liabilitas jangka pendek; piutang > 12 bulan tampil di aset tidak lancar. Total aset, total liabilitas, dan ekuitas tidak berubah.
+  - Cicilan yang dipakai adalah cicilan yang tercatat sekarang, juga untuk laporan bulan yang sudah ditutup. Sheet NERACA di cadangan Excel v2 tetap tanpa pembagian ini.
+- Ekspor laporan resmi (Laba Rugi, Neraca, Arus Kas, Perubahan Ekuitas, CALK, Neraca Saldo, paket laporan) diakhiri kolom tanda tangan "Disusun oleh" dan "Disetujui oleh" dari Pengaturan. Laporan sementara tidak diberi kolom tanda tangan.
 - Ekuitas: modal pemilik, prive, laba tahun berjalan. Laba tahun berjalan = −(Σ mutasi akun PENDAPATAN + Σ mutasi akun BEBAN) s.d. closed\_month; di kolom 1 Januari bernilai 0.
 - Cek: total aset − total liabilitas dan ekuitas harus 0.
 

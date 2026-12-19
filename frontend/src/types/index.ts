@@ -37,6 +37,9 @@ export interface Settings {
   cashDiffThreshold: number;
   /** nota wajib untuk pengeluaran mulai nominal ini; 0 = tidak wajib */
   receiptRequiredFrom: number;
+  /** nama di kolom tanda tangan laporan; kosong = titik-titik */
+  preparedBy: string;
+  approvedBy: string;
   opsPurchaseTolerancePct: number;
   opsSalesTolerancePct: number;
 }
@@ -74,6 +77,8 @@ export interface Party {
   name: string;
   type: PartyType;
   isActive: boolean;
+  /** cicilan pokok pinjaman per bulan; null = tidak dicicil */
+  monthlyInstallment: number | null;
 }
 
 export interface EventItem {
@@ -352,6 +357,7 @@ export interface BalanceSheet {
   supplies: number;
   prepaid: number;
   currentAssets: number;
+  longTermReceivables: number;
   equipment: number;
   accumulatedDepreciation: number;
   nonCurrentAssets: number;
@@ -359,6 +365,7 @@ export interface BalanceSheet {
   accountsPayable: number;
   taxPayable: number;
   otherPayables: number;
+  longTermDue: number;
   currentLiabilities: number;
   longTermPayables: number;
   totalLiabilities: number;
@@ -376,6 +383,8 @@ export interface BalanceSheetReport {
   provisional?: Provisional | null;
   opening: BalanceSheet;
   closing: BalanceSheet;
+  /** pinjaman jangka panjang yang cicilan/jatuh temponya belum diisi */
+  unknownMaturity: { party: string; amount: number }[];
 }
 
 export interface CashFlowReport {

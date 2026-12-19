@@ -5,7 +5,7 @@ import { SessionUser } from "../middleware/auth";
 import { badRequest, locked, notFound } from "../utils/httpError";
 import { getActiveSettings, getFirstFiscalYear } from "./settingsService";
 import { openingFromPreviousYear } from "./ledgerService";
-import { parseAmount, toNum0 } from "../utils/money";
+import { parseAmount, toNum, toNum0 } from "../utils/money";
 import { fromISODate, toISODate } from "../utils/dates";
 import { logAudit } from "./auditService";
 import { ACC } from "../engine/engine";
@@ -223,13 +223,13 @@ export async function listParties(opts: { type?: string; activeOnly?: boolean } 
     },
     orderBy: { name: "asc" },
   });
-  return rows.map((p) => ({ id: p.id, name: p.name, type: p.type, isActive: p.isActive }));
+  return rows.map((p) => ({ id: p.id, name: p.name, type: p.type, isActive: p.isActive, monthlyInstallment: toNum(p.monthlyInstallment) }));
 }
 
 export async function upsertParty(
   user: SessionUser,
   id: number | null,
-  i: { name?: string; type?: string; isActive?: boolean },
+  i: { name?: string; type?: string; isActive?: boolean; monthlyInstallment?: unknown },
 ) {
   const data: Prisma.PartyUpdateInput = {};
   if (!id || i.name !== undefined) {
@@ -242,6 +242,8 @@ export async function upsertParty(
     data.type = i.type as PartyType;
   }
   if (i.isActive !== undefined) data.isActive = Boolean(i.isActive);
+  // Kosong atau 0 = tidak dicicil.
+  if (i.monthlyInstallment !== undefined) data.monthlyInstallment = parseAmount(i.monthlyInstallment, "Cicilan per bulan", { allowNull: true }) || null;
   if (id) {
     const before = await prisma.party.findUnique({ where: { id } });
     if (!before) throw notFound("Pihak tidak ditemukan.");

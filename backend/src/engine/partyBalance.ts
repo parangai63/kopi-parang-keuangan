@@ -2,7 +2,7 @@
 // Pelunasan dipotongkan ke tagihan paling lama dulu, jadi admin tidak perlu memilih tagihan mana yang dibayar.
 // Jumlah semua pihak per akun = saldo akun itu di Buku Besar (diuji di check:patokan).
 import { ACC } from "./engine";
-import { EngineAccount, EngineInput } from "./types";
+import { BalanceSheet, EngineAccount, EngineInput } from "./types";
 
 export interface OpenItem {
   /** null = saldo awal yang tanggal aslinya tidak dicatat */
@@ -92,4 +92,69 @@ export function carryForwardParties(rows: PartyBalance[]): OpeningItem[] {
       ? [{ account: r.account, party: r.party, date: null, voucherNo: "", description: "Kelebihan bayar tahun lalu", dueDate: null, amount: r.balance }]
       : r.items.map((i) => ({ account: r.account, party: r.party, date: i.date, voucherNo: i.voucherNo, description: i.description, dueDate: i.dueDate, amount: i.remaining })),
   );
+}
+
+export interface Maturity {
+  /** per akun: bagian yang baru jatuh tempo lebih dari 12 bulan setelah tanggal laporan */
+  longTerm: Record<string, number>;
+  /** utang jangka panjang tanpa cicilan maupun jatuh tempo: belum bisa dibagi, dianggap jangka panjang */
+  unknown: { party: string; amount: number }[];
+}
+
+/** Cicilan hanya untuk pinjaman; utang dagang dan piutang pelanggan memakai jatuh tempo tagihannya. */
+const TRADE = [ACC.UTANG_USAHA, ACC.PIUTANG_NON_CAFE] as string[];
+
+/**
+ * Bagi sisa utang/piutang per pihak menjadi ≤ 12 bulan dan > 12 bulan (spesifikasi Logika 5).
+ * Yang jatuh tempo ≤ 12 bulan = yang terbesar dari 12 × cicilan per bulan dan tagihan yang jatuh temponya ≤ 12 bulan.
+ * Tanpa keduanya: ikut akunnya (Utang Usaha Jangka Panjang = panjang, akun lain = pendek).
+ */
+export function splitMaturity(rows: PartyBalance[], date: string, installments: Record<string, number>): Maturity {
+  const limit = `${Number(date.slice(0, 4)) + 1}${date.slice(4)}`;
+  const longTerm: Record<string, number> = {};
+  const unknown: Maturity["unknown"] = [];
+  const yearly = new Map<string, number>();
+  // Satu pihak di dua akun berbagi cicilan yang sama; akun jangka pendek dihitung lebih dulu.
+  const sorted = [...rows].sort((a, b) => Number(a.account === ACC.UTANG_JP) - Number(b.account === ACC.UTANG_JP));
+  for (const r of sorted) {
+    const isLong = r.account === ACC.UTANG_JP;
+    if (r.balance <= 0) continue;
+    const installment = TRADE.includes(r.account) ? 0 : installments[r.party] ?? 0;
+    const dueSoon = r.items.filter((i) => i.dueDate && i.dueDate <= limit).reduce((s, i) => s + i.remaining, 0);
+    const dueLater = r.items.filter((i) => i.dueDate && i.dueDate > limit).reduce((s, i) => s + i.remaining, 0);
+    let long: number;
+    if (installment > 0) {
+      const key = `${r.kind}|${r.party}`;
+      const left = yearly.get(key) ?? installment * 12;
+      const current = Math.min(r.balance, Math.max(left, dueSoon));
+      yearly.set(key, Math.max(0, left - current));
+      long = r.balance - current;
+    } else {
+      const undated = r.balance - dueSoon - dueLater;
+      long = dueLater + (isLong ? undated : 0);
+      if (isLong && undated > 0) unknown.push({ party: r.party, amount: undated });
+    }
+    if (long) longTerm[r.account] = (longTerm[r.account] ?? 0) + long;
+  }
+  return { longTerm, unknown };
+}
+
+/** Terapkan pembagian ke Neraca. Total aset, total liabilitas, dan ekuitas tidak berubah. */
+export function applyMaturity(b: BalanceSheet, { longTerm }: Maturity): BalanceSheet {
+  const L = (name: string) => longTerm[name] ?? 0;
+  const longTermReceivables = L(ACC.PIUTANG_NON_CAFE) + L(ACC.PIUTANG_LAIN);
+  const longTermDue = b.longTermPayables - L(ACC.UTANG_JP);
+  const accountsPayable = b.accountsPayable - L(ACC.UTANG_USAHA);
+  const otherPayables = b.otherPayables - L(ACC.UTANG_LAIN);
+  const currentLiabilities = accountsPayable + b.taxPayable + otherPayables + longTermDue;
+  return {
+    ...b,
+    receivables: b.receivables - L(ACC.PIUTANG_NON_CAFE),
+    otherReceivables: b.otherReceivables - L(ACC.PIUTANG_LAIN),
+    currentAssets: b.currentAssets - longTermReceivables,
+    longTermReceivables,
+    nonCurrentAssets: b.nonCurrentAssets + longTermReceivables,
+    accountsPayable, otherPayables, longTermDue, currentLiabilities,
+    longTermPayables: b.totalLiabilities - currentLiabilities,
+  };
 }

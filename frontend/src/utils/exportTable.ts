@@ -19,7 +19,17 @@ export interface ExportSpec {
   columns: ExportColumn[];
   /** kunci `__style` (opsional): "h" | "sum" | "grand" → baris dicetak tebal di PDF */
   rows: Record<string, unknown>[];
+  /** kolom tanda tangan di bawah tabel (laporan resmi saja); nama kosong = titik-titik */
+  signers?: Signers;
 }
+
+export interface Signers {
+  preparedBy: string;
+  approvedBy: string;
+}
+
+const DOTS = "..............................";
+const signBlocks = (s: Signers) => [["Disusun oleh,", s.preparedBy || DOTS], ["Disetujui oleh,", s.approvedBy || DOTS]];
 
 /** Beberapa laporan dalam satu file: Excel = satu sheet per laporan, PDF = satu halaman baru per laporan. */
 export interface ExportBundle {
@@ -74,6 +84,15 @@ function sheetOf(spec: ExportSpec) {
       ws[XLSX.utils.encode_cell({ r: headerRow + 1 + i, c: j })] = { t: "n", v: x.v, z: x.z };
     });
   });
+  if (spec.signers) {
+    const [a, b] = signBlocks(spec.signers);
+    const gap = Array(Math.max(0, Math.min(3, spec.columns.length - 1) - 1)).fill("");
+    // CALK hanya dua kolom (nomor & teks): ditumpuk di kolom teks. Laporan lain: berdampingan.
+    const block = spec.columns[0].key === "no"
+      ? [a, b].flatMap(([t, n]) => [[], ["", t], [], [], ["", n], ["", "Tanggal: ...................."]])
+      : [[], [a[0], ...gap, b[0]], [], [], [a[1], ...gap, b[1]], ["Tanggal: ....................", ...gap, "Tanggal: ...................."]];
+    XLSX.utils.sheet_add_aoa(ws, block, { origin: -1 });
+  }
   ws["!cols"] = spec.columns.map((c) => ({
     wch: Math.min(Math.max(c.header.length, ...spec.rows.map((r) => String(r[c.key] ?? "").length)) + 2, 48),
   }));
@@ -88,6 +107,9 @@ export function exportToExcel(x: ExportSpec | ExportBundle) {
   for (const spec of b.parts) XLSX.utils.book_append_sheet(wb, sheetOf(spec), spec.title.slice(0, 31));
   XLSX.writeFile(wb, `${b.filename}-${stamp()}.xlsx`);
 }
+
+// Font bawaan jsPDF tidak punya tanda minus U+2212; tanpa ini satu paragraf tercetak renggang dan terpotong.
+const pdfText = (v: unknown) => String(v ?? "").replace(/\u2212/g, "-");
 
 const orientationOf = (spec: ExportSpec) => (spec.columns.length > 6 ? "landscape" : "portrait");
 
@@ -114,14 +136,39 @@ function drawPdfPart(doc: jsPDF, spec: ExportSpec) {
   autoTable(doc, {
     startY: 31,
     head: [spec.columns.map((c) => c.header)],
-    body: spec.rows.map((r) => spec.columns.map((c) => String(r[c.key] ?? ""))),
-    styles: { fontSize: 7.5, cellPadding: 1.6 },
+    body: spec.rows.map((r) => spec.columns.map((c) => pdfText(r[c.key]))),
+    // Laporan bertanda tangan dirapatkan supaya tabel dan tanda tangannya muat satu halaman (mis. Neraca).
+    styles: { fontSize: 7.5, cellPadding: spec.signers && orientationOf(spec) === "portrait" ? 1.2 : 1.6 },
     headStyles: { fillColor: [21, 28, 39] },
     columnStyles: Object.fromEntries(spec.columns.map((c, i) => [i, c.numeric ? { halign: "right" } : {}])),
     margin: { left: 10, right: 10 },
     didParseCell: (d) => {
       if (d.section === "body" && BOLD_STYLES.includes(String(spec.rows[d.row.index]?.__style ?? ""))) d.cell.styles.fontStyle = "bold";
     },
+  });
+  if (spec.signers) drawSigners(doc, spec, spec.signers);
+}
+
+function drawSigners(doc: jsPDF, spec: ExportSpec, s: Signers) {
+  const height = 42;
+  let y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 31) + 10;
+  if (y + height > doc.internal.pageSize.getHeight() - 8) {
+    // Tanda tangan tidak boleh berdiri sendiri tanpa keterangan laporan mana yang ditandatangani.
+    doc.addPage();
+    doc.setFontSize(9);
+    doc.setTextColor(110);
+    doc.text(`KOPI PARANG · ${spec.title} · ${spec.period}`, 14, 14);
+    y = 28;
+  }
+  const w = doc.internal.pageSize.getWidth();
+  doc.setFontSize(9);
+  doc.setTextColor(43, 29, 20);
+  signBlocks(s).forEach(([title, name], i) => {
+    const x = w * (i ? 0.75 : 0.25);
+    doc.text(title, x, y, { align: "center" });
+    doc.text(name, x, y + 26, { align: "center" });
+    if (name !== DOTS) doc.line(x - 28, y + 27.5, x + 28, y + 27.5);
+    doc.text("Tanggal: ....................", x, y + 33, { align: "center" });
   });
 }
 

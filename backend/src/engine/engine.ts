@@ -437,6 +437,7 @@ export function compute(input: EngineInput): EngineResult {
     const totalLiabilitiesEquity = totalLiabilities + totalEquity;
     return {
       cashOnHand, cashInBank, pettyCash, receivables, otherReceivables, inventory, supplies, prepaid, currentAssets,
+      longTermReceivables: 0, longTermDue: 0,
       equipment, accumulatedDepreciation, nonCurrentAssets, totalAssets, accountsPayable, taxPayable, otherPayables,
       currentLiabilities, longTermPayables, totalLiabilities, ownerCapital, prive, currentYearProfit, totalEquity,
       totalLiabilitiesEquity, balanceCheck: Math.round(totalAssets - totalLiabilitiesEquity),

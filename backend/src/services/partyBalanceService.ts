@@ -1,6 +1,8 @@
 // Utang & Piutang per pihak: hanya membaca. Dicatat dan dilunasi lewat Jurnal atau Omzet Harian (bon).
 import prisma from "../prismaClient";
-import { carryForwardParties, OpeningItem, partyBalancesAt } from "../engine/partyBalance";
+import { applyMaturity, carryForwardParties, OpeningItem, partyBalancesAt, splitMaturity } from "../engine/partyBalance";
+import { lastDayOfMonth } from "../engine/engine";
+import { EngineResult } from "../engine/types";
 import { badRequest } from "../utils/httpError";
 import { fromISODate, todayJakarta, yearOf } from "../utils/dates";
 import { toNum0 } from "../utils/money";
@@ -36,6 +38,22 @@ export async function listPartyBalances(date: string) {
         overdue: r.items.filter((i) => i.dueDate && i.dueDate < date).reduce((a, i) => a + i.remaining, 0),
       };
     }),
+  };
+}
+
+/** Neraca dengan utang & piutang dibagi ≤ 12 bulan dan > 12 bulan, dihitung dari tiap tanggal kolomnya. */
+export async function balanceSheetByMaturity(R: EngineResult, asOf?: string) {
+  const input = await loadEngineInput(prisma, await getActiveSettings());
+  const opening = await openingItems(R.year);
+  const parties = await prisma.party.findMany({ where: { monthlyInstallment: { not: null } } });
+  const installments = Object.fromEntries(parties.map((p) => [p.name, toNum0(p.monthlyInstallment)]));
+  const start = `${R.year - 1}-12-31`;
+  const split = (date: string) => splitMaturity(partyBalancesAt(input, opening, date), date, installments);
+  const closing = split(asOf ?? (R.closedMonth ? lastDayOfMonth(R.year, R.closedMonth) : start));
+  return {
+    opening: applyMaturity(R.balanceSheet.opening, split(start)),
+    closing: applyMaturity(R.balanceSheet.closing, closing),
+    unknownMaturity: closing.unknown,
   };
 }
 

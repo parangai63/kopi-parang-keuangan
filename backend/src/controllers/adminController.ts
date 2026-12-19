@@ -100,6 +100,12 @@ export async function putSettings(req: Request, res: Response) {
   if (b.revenueTarget !== undefined) data.revenueTarget = parseAmount(b.revenueTarget, "Target omzet");
   if (b.cashDiffThreshold !== undefined) data.cashDiffThreshold = parseAmount(b.cashDiffThreshold, "Batas selisih tunai");
   if (b.receiptRequiredFrom !== undefined) data.receiptRequiredFrom = parseAmount(b.receiptRequiredFrom, "Batas nota wajib");
+  for (const f of ["preparedBy", "approvedBy"] as const) {
+    if (b[f] === undefined) continue;
+    const name = String(b[f] ?? "").trim();
+    if (name.length > 60) throw badRequest("Nama penanda tangan maksimal 60 huruf.");
+    data[f] = name;
+  }
   const after = await prisma.setting.update({ where: { id: before.id }, data: { ...data, updatedById: req.user!.id } });
   await logAudit(prisma, { userId: req.user!.id, tableName: "settings", recordId: after.id, action: "UPDATE", before, after });
   res.json(serializeSettings(after));

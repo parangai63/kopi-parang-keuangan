@@ -6,7 +6,7 @@ import { badRequest } from "../utils/httpError";
 import { BULAN } from "../engine/engine";
 import { computeReport } from "./ledgerService";
 import { getFirstFiscalYear } from "./settingsService";
-import { listPartyBalances } from "./partyBalanceService";
+import { balanceSheetByMaturity, listPartyBalances } from "./partyBalanceService";
 import { todayJakarta, yearOf } from "../utils/dates";
 import { logAudit } from "./auditService";
 
@@ -45,12 +45,18 @@ export const DEFAULT_SECTIONS: NoteSection[] = [
     title: "PIUTANG",
     body:
       "Piutang usaha Rp {piutang_usaha} merupakan omzet yang belum diterima (setoran tunai H+1 / settlement EDC). " +
-      "Piutang lain-lain Rp {piutang_lain}.{catatan_piutang_tempo}",
+      "Piutang lain-lain Rp {piutang_lain}.{catatan_piutang_panjang}{catatan_piutang_tempo}",
   },
   {
     title: "ASET TETAP",
     body:
       "Harga perolehan Rp {aset_harga}, akumulasi penyusutan Rp {aset_akumulasi}.{catatan_aset_lama}",
+  },
+  {
+    title: "UTANG",
+    body:
+      "Utang usaha dan utang lain-lain jangka pendek Rp {utang_pendek}. Pinjaman jangka panjang: Rp {utang_jp_tempo} jatuh tempo dalam 12 bulan " +
+      "(disajikan sebagai jangka pendek) dan Rp {utang_jp} jatuh tempo sesudahnya.{catatan_utang_jp}",
   },
   {
     title: "KEWAJIBAN PAJAK",
@@ -68,7 +74,7 @@ export const DEFAULT_SECTIONS: NoteSection[] = [
   },
 ];
 
-const rupiah = (n: number) => Math.round(n).toLocaleString("id-ID");
+const rupiah = (n: number) => (Math.round(n) || 0).toLocaleString("id-ID"); // || 0: cegah "-0"
 
 /** Angka yang bisa dipakai di teks CALK. Label tampil di layar edit sebagai daftar placeholder. */
 async function noteVariables(asOf?: string) {
@@ -113,6 +119,7 @@ async function noteVariables(asOf?: string) {
   const lateNote = late.length
     ? ` Piutang lewat jatuh tempo Rp ${rupiah(late.reduce((a, r) => a + r.overdue, 0))} (${late.map((r) => r.party).join(", ")}); belum dibentuk cadangan kerugian piutang.`
     : "";
+  const M = await balanceSheetByMaturity(R, asOf);
   const worstEvent = R.events.filter((e) => e.profit < 0).sort((a, b) => a.profit - b.profit)[0];
   const vars: { key: string; label: string; value: string }[] = [
     { key: "usaha", label: "Nama usaha", value: settings.businessName },
@@ -131,6 +138,19 @@ async function noteVariables(asOf?: string) {
     { key: "piutang_usaha", label: "Piutang usaha", value: rupiah(B.receivables) },
     { key: "piutang_lain", label: "Piutang lain-lain", value: rupiah(B.otherReceivables) },
     { key: "catatan_piutang_tempo", label: "Kalimat otomatis bila ada piutang lewat jatuh tempo", value: lateNote },
+    {
+      key: "catatan_piutang_panjang", label: "Kalimat otomatis bila ada piutang di atas 12 bulan",
+      value: M.closing.longTermReceivables ? ` Dari jumlah itu, Rp ${rupiah(M.closing.longTermReceivables)} jatuh tempo lebih dari 12 bulan dan disajikan sebagai aset tidak lancar.` : "",
+    },
+    { key: "utang_pendek", label: "Utang usaha + utang lain-lain (≤ 12 bulan)", value: rupiah(M.closing.accountsPayable + M.closing.otherPayables) },
+    { key: "utang_jp_tempo", label: "Utang jangka panjang yang jatuh tempo ≤ 12 bulan", value: rupiah(M.closing.longTermDue) },
+    { key: "utang_jp", label: "Utang yang jatuh tempo > 12 bulan", value: rupiah(M.closing.longTermPayables) },
+    {
+      key: "catatan_utang_jp", label: "Kalimat otomatis bila cicilan/jatuh tempo pinjaman belum diisi",
+      value: M.unknownMaturity.length
+        ? ` Jadwal pembayaran ${M.unknownMaturity.map((u) => u.party || "pihak belum dipilih").join(", ")} belum diisi, sehingga seluruh sisanya disajikan sebagai jangka panjang.`
+        : "",
+    },
     { key: "catatan_persediaan", label: "Kalimat otomatis kebijakan persediaan (nilai stok Tutup Buku)", value: inventoryNote },
     { key: "catatan_masa_manfaat", label: "Kalimat otomatis masa manfaat dari Daftar Aset Tetap", value: lifeNote ? ` Masa manfaat: ${lifeNote}.` : "" },
     { key: "aset_harga", label: "Harga perolehan aset tetap", value: rupiah(B.equipment) },

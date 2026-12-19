@@ -76,6 +76,8 @@ export function serializeSettings(s: Setting) {
     netMarginTarget: decToNum(s.netMarginTarget),
     cashDiffThreshold: toNum0(s.cashDiffThreshold),
     receiptRequiredFrom: toNum0(s.receiptRequiredFrom),
+    preparedBy: s.preparedBy,
+    approvedBy: s.approvedBy,
     opsPurchaseTolerancePct: decToNum(s.opsPurchaseTolerancePct),
     opsSalesTolerancePct: decToNum(s.opsSalesTolerancePct),
   };

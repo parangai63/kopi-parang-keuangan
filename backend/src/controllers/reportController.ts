@@ -4,7 +4,7 @@ import { computeLedger, computeReport } from "../services/ledgerService";
 import { latestEventNotes } from "../services/masterDataService";
 import * as notes from "../services/notesService";
 import { serializeSettings } from "../services/settingsService";
-import { listPartyBalances } from "../services/partyBalanceService";
+import { balanceSheetByMaturity, listPartyBalances } from "../services/partyBalanceService";
 import { todayJakarta } from "../utils/dates";
 import prisma from "../prismaClient";
 import { badRequest } from "../utils/httpError";
@@ -102,7 +102,7 @@ export async function getProfitLoss(req: Request, res: Response) {
 
 export async function getBalanceSheet(req: Request, res: Response) {
   const { result: R, provisional } = await computeReport(asOfOf(req));
-  res.json({ year: R.year, closedMonth: R.closedMonth, provisional, ...R.balanceSheet });
+  res.json({ year: R.year, closedMonth: R.closedMonth, provisional, ...(await balanceSheetByMaturity(R, provisional?.asOf)) });
 }
 
 export async function getCashFlow(req: Request, res: Response) {

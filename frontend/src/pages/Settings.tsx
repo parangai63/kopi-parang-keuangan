@@ -57,6 +57,8 @@ export default function SettingsPage() {
                 <Field label="Target omzet bulanan"><MoneyInput value={s.revenueTarget} disabled={!canEdit} onChange={(v) => setS({ ...s, revenueTarget: v ?? 0 })} /></Field>
                 <Field label="Batas selisih tunai per hari"><MoneyInput value={s.cashDiffThreshold} disabled={!canEdit} onChange={(v) => setS({ ...s, cashDiffThreshold: v ?? 0 })} /></Field>
                 <Field label="Nota wajib mulai (0 = tidak wajib)"><MoneyInput value={s.receiptRequiredFrom} disabled={!canEdit} onChange={(v) => setS({ ...s, receiptRequiredFrom: v ?? 0 })} /></Field>
+                <Field label="Laporan disusun oleh (nama di tanda tangan)"><input maxLength={60} value={s.preparedBy} onChange={(e) => setS({ ...s, preparedBy: e.target.value })} /></Field>
+                <Field label="Laporan disetujui oleh (nama di tanda tangan)"><input maxLength={60} value={s.approvedBy} onChange={(e) => setS({ ...s, approvedBy: e.target.value })} /></Field>
                 {PCT_FIELDS.map(([k, label]) => (
                   <Field key={k} label={`${label} (%)`}>
                     <input

@@ -7,7 +7,7 @@ import { computeProvisional } from "../src/engine/provisional";
 import { cashBalanceAt } from "../src/engine/cashBalance";
 import type { EngineInput } from "../src/engine/types";
 import { compareWithMutasi, readExcelV2 } from "../prisma/excelData";
-import { carryForwardParties, OpeningItem, partyAccountKind, partyBalancesAt } from "../src/engine/partyBalance";
+import { applyMaturity, carryForwardParties, OpeningItem, splitMaturity, partyAccountKind, partyBalancesAt } from "../src/engine/partyBalance";
 import { expectsReceipt, hasReceipt } from "../src/utils/receipt";
 
 const fmt = (n: number) => new Intl.NumberFormat("id-ID").format(n);
@@ -232,6 +232,32 @@ check("Isi campuran dibagi, jumlah tetap persis", lineOf(C3, "OP5", 1) + lineOf(
 check("Isi campuran: bagian sewa", lineOf(C3, "OP5", 1), -333);
 check("Belum ada amortisasi → baris akunnya", lineOf(cf([jr("2026-01-02", DM, "Kas Bank", 1000, "")]), "OP6", 1), -1000);
 for (const r of [C1, C2, C3]) check("Kas akhir arus kas = saldo kas", r.cashFlow[12].closing, r.cashLedgerTotal);
+
+console.log("\n== Skenario: utang & piutang dibagi 12 bulan di Neraca ==");
+const JP = "Utang Usaha Jangka Panjang", PL = "Piutang Lainnya", UL = "Utang Lainnya";
+const mat = (inst: Record<string, number>) => {
+  const input: EngineInput = {
+    ...pb, settings: { ...pb.settings, closedMonth: 3 }, daily: [], assets: [], taxFilings: {}, ops: {}, accounts: small.accounts.map((a) => ({ ...a, openingBalance: 0 })),
+    journal: [
+      jr("2026-01-05", "Kas Bank", JP, 60000, "Bank"), jr("2026-02-05", JP, "Kas Bank", 3000, "Bank"),
+      jr("2026-01-06", "Kas Bank", JP, 5000, "Tanpa jadwal"), jr("2026-01-07", "Kas Bank", JP, 8000, "Jatuh tempo", "2027-03-31"),
+      jr("2026-01-08", "Kas Bank", UL, 4000, "Teman", "2027-04-01"), jr("2026-01-09", "Biaya Bahan Baku", UU, 700, "Toko A", "2026-04-09"),
+      jr("2026-01-10", PL, "Kas Bank", 2400, "Karyawan"),
+    ],
+  };
+  const R = compute(input);
+  const m = splitMaturity(partyBalancesAt(input, [], "2026-03-31"), "2026-03-31", inst);
+  return { raw: R.balanceSheet.closing, b: applyMaturity(R.balanceSheet.closing, m), m };
+};
+const M1 = mat({ Bank: 3000, Karyawan: 100 });
+check("Bank sisa 57.000, cicilan 3.000: 36.000 + tempo 31 Mar 2027 8.000 → pendek", M1.b.longTermDue, 44000);
+check("Jangka panjang: bank 21.000 + tanpa jadwal 5.000 + tempo > 12 bulan 4.000", M1.b.longTermPayables, 30000);
+check("Utang supplier tetap jangka pendek", M1.b.accountsPayable, 700);
+check("Piutang karyawan > 12 bulan", M1.b.longTermReceivables, 1200);
+flag("Pinjaman tanpa jadwal diingatkan", M1.m.unknown.length === 1 && M1.m.unknown[0].party === "Tanpa jadwal");
+flag("Total aset, liabilitas, dan ekuitas tidak berubah", (["totalAssets", "totalLiabilities", "totalEquity", "balanceCheck"] as const).every((k) => M1.b[k] === M1.raw[k])
+  && M1.b.currentAssets + M1.b.nonCurrentAssets === M1.raw.totalAssets && M1.b.currentLiabilities + M1.b.longTermPayables === M1.raw.totalLiabilities);
+check("Cicilan lebih besar dari sisa: semuanya jangka pendek", mat({ Bank: 10000 }).b.longTermDue, 65000);
 
 console.log(fail ? `\n${fail} angka tidak cocok.` : "\nSemua angka cocok dengan Excel v2, dan skenario Parang-ops & tahun baru lolos.");
 process.exit(fail ? 1 : 0);

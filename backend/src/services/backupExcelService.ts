@@ -51,6 +51,8 @@ async function yearMeta(s: Setting, firstYear: number, generatedAt: string): Pro
     businessName: s.businessName,
     revenueTarget: toNum0(s.revenueTarget),
     receiptRequiredFrom: toNum0(s.receiptRequiredFrom),
+    preparedBy: s.preparedBy,
+    approvedBy: s.approvedBy,
     limits: {
       foodCost: decToNum(s.foodCostLimit), payroll: decToNum(s.payrollLimit), occupancy: decToNum(s.occupancyLimit),
       primeCost: decToNum(s.primeCostLimit), netMargin: decToNum(s.netMarginTarget),
@@ -61,7 +63,7 @@ async function yearMeta(s: Setting, firstYear: number, generatedAt: string): Pro
       name: e.name, startDate: iso(e.startDate), notes: e.notes,
       log: e.eventNotes.map((n) => ({ date: wib(n.createdAt), note: n.note })),
     })),
-    parties: parties.map((p) => ({ name: p.name, type: p.type, isActive: p.isActive })),
+    parties: parties.map((p) => ({ name: p.name, type: p.type, isActive: p.isActive, monthlyInstallment: toNum(p.monthlyInstallment) })),
     journalLog: journals.map((j) => {
       const debit = j.lines.find((l) => l.debit > 0n);
       const credit = j.lines.find((l) => l.credit > 0n);

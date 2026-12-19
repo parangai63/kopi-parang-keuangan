@@ -4,6 +4,7 @@ import { ErrorBox, Loading } from "../ui";
 import ExportMenu from "../ExportMenu";
 import ProvisionalNote from "./ProvisionalNote";
 import type { Provisional } from "../../types";
+import { loadSigners } from "./signers";
 import { ReportRow, ReportTable, toExport } from "./ReportTable";
 
 /** Kolom per bulan + total. Di laporan sementara, bulan yang belum ditutup diberi tanda *. */
@@ -25,7 +26,7 @@ export interface Built {
 }
 
 /** Satu tab laporan: muat data → bangun baris → tabel + tombol ekspor. */
-export function Statement({ title, load, asOf }: { title: string; load: (asOf?: string) => Promise<Built>; asOf?: string }) {
+export function Statement({ title, load, asOf, signed }: { title: string; load: (asOf?: string) => Promise<Built>; asOf?: string; signed?: boolean }) {
   // title & asOf ikut jadi kunci cache useApi.
   const { data, loading, error, reload } = useApi(() => load(asOf), [title, asOf]);
   if (loading) return <Loading />;
@@ -40,7 +41,12 @@ export function Statement({ title, load, asOf }: { title: string; load: (asOf?: 
           <img src="/logo-parang-hitam.png" alt="" className="rep-logo" aria-hidden="true" />
           <span>KOPI PARANG · {period} · dalam Rupiah</span>
         </div>
-        <ExportMenu build={() => ({ filename: reportFilename(title.toLowerCase().replace(/\s+/g, "-"), data), title, period, ...toExport(data.columns, data.rows, data.firstHeader) })} />
+        <ExportMenu
+          build={async () => ({
+            filename: reportFilename(title.toLowerCase().replace(/\s+/g, "-"), data), title, period,
+            ...toExport(data.columns, data.rows, data.firstHeader), signers: signed ? await loadSigners(data) : undefined,
+          })}
+        />
       </div>
       <ReportTable columns={data.columns} rows={data.rows} firstHeader={data.firstHeader} />
       {data.note && <p className="note" style={{ marginTop: 10 }}>{data.note}</p>}

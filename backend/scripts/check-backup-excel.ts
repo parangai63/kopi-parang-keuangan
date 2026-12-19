@@ -27,6 +27,8 @@ function metaFrom(X: ExcelV2, input: EngineInput): BackupYearMeta {
     businessName: "Kopi Parang",
     revenueTarget: X.revenueTarget,
     receiptRequiredFrom: 100000,
+    preparedBy: "",
+    approvedBy: "",
     limits: X.limits,
     accountMeta: X.accountMeta,
     openingDetails: X.openingDetails,

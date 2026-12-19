@@ -1,5 +1,15 @@
 # Perubahan
 
+## 19 Desember 2026: utang & piutang 12 bulan di Neraca, dan tanda tangan laporan
+
+- **Neraca**: utang dan piutang dibagi menjadi jatuh tempo dalam 12 bulan dan sesudahnya, dari **Cicilan / bulan** di
+  menu Pihak atau jatuh tempo di jurnal. Total aset, total liabilitas, dan ekuitas tidak berubah.
+- **CALK**: bagian baru "Utang"; piutang di atas 12 bulan disebut di bagian Piutang.
+- **Tanda tangan**: nama penyusun dan penyetuju diisi di Pengaturan, tercetak di akhir laporan resmi (Excel dan PDF).
+- **PDF**: tanda minus di teks CALK tidak lagi membuat satu paragraf renggang dan terpotong.
+- **Perlu migrasi** `20261220000000_installment_and_signers` (hanya menambah tiga kolom). Jalankan
+  `npx prisma migrate deploy` SEBELUM deploy; tanpa kolom ini seluruh aplikasi error.
+
 ## 19 Desember 2026: baris arus kas dan teks CALK
 
 - **Arus kas**: bayar utang supplier masuk ke baris barang yang dulu dibeli (bahan baku, peralatan, dst.), dan sewa
@@ -7,7 +17,7 @@
   neraca tidak berubah. Alat yang dibeli kredit kini masuk aktivitas investasi. Aturan: spesifikasi Logika 6.
 - **CALK**: kebijakan persediaan, masa manfaat aset, dan piutang lewat jatuh tempo memakai kalimat otomatis dari data
   (`{catatan_persediaan}`, `{catatan_masa_manfaat}`, `{catatan_piutang_tempo}`).
-- `engine.ts` berubah hanya di pengelompokan baris arus kas. Tidak perlu migrasi.
+- `engine.ts` berubah hanya di pengelompokan baris arus kas. Bagian ini tidak perlu migrasi.
 
 ## 18 Desember 2026: perbaikan dari simulasi omzet Rp100–200 juta/bulan
 

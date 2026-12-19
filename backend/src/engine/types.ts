@@ -225,6 +225,8 @@ export interface BalanceSheet {
   supplies: number;
   prepaid: number;
   currentAssets: number;
+  /** piutang yang jatuh tempo > 12 bulan; diisi applyMaturity (partyBalance.ts), 0 dari compute() */
+  longTermReceivables: number;
   equipment: number;
   accumulatedDepreciation: number;
   nonCurrentAssets: number;
@@ -232,6 +234,8 @@ export interface BalanceSheet {
   accountsPayable: number;
   taxPayable: number;
   otherPayables: number;
+  /** bagian utang jangka panjang yang jatuh tempo ≤ 12 bulan; sama seperti di atas */
+  longTermDue: number;
   currentLiabilities: number;
   longTermPayables: number;
   totalLiabilities: number;

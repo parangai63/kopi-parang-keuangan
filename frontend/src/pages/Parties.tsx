@@ -5,9 +5,21 @@ import { useToast } from "../context/ToastContext";
 import { ErrorBox, Field, Loading, PageHeader, Panel, Pill } from "../components/ui";
 import type { Party, PartyType } from "../types";
 import Select from "../components/Select";
+import MoneyInput from "../components/MoneyInput";
 import { PARTY_TYPE_OPTIONS, PARTY_TYPES } from "../utils/options";
 
 const TYPES = PARTY_TYPES;
+
+/** Disimpan saat keluar dari kolom, bukan tiap ketikan. */
+function InstallmentCell({ party, onSave }: { party: Party; onSave: (v: number | null) => void }) {
+  const [v, setV] = useState(party.monthlyInstallment);
+  return (
+    <div className="mini-money" style={{ maxWidth: 150 }} onBlur={() => (v || null) !== party.monthlyInstallment && onSave(v || null)}>
+      <label className="sr-only" htmlFor={`cicilan-${party.id}`}>Cicilan per bulan {party.name}</label>
+      <MoneyInput id={`cicilan-${party.id}`} value={v} placeholder="–" onChange={setV} />
+    </div>
+  );
+}
 
 /** Karyawan & supplier. Ejaan nama HARUS sama dengan master Staff/Suppliers di Parang-ops
  * (tidak ada ID bersama — yang disamakan hanya nama). */
@@ -60,6 +72,7 @@ export default function PartiesPage() {
               <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>
             ))}
           </div>
+          <p className="note">Cicilan / bulan: isi cicilan pokok untuk pinjaman (bank, perorangan, atau karyawan). Neraca memakainya untuk memisahkan yang jatuh tempo dalam 12 bulan.</p>
           {loading ? (
             <Loading />
           ) : error || !data ? (
@@ -67,7 +80,7 @@ export default function PartiesPage() {
           ) : (
             <div className="tw">
               <table className="t">
-                <thead><tr><th>Nama</th><th>Jenis</th><th>Status</th><th /></tr></thead>
+                <thead><tr><th>Nama</th><th>Jenis</th><th>Status</th><th>Cicilan / bulan</th><th /></tr></thead>
                 <tbody>
                   {rows.map((p) => (
                     <tr key={p.id}>
@@ -76,12 +89,13 @@ export default function PartiesPage() {
                         <Select size="mini" value={p.type} options={PARTY_TYPE_OPTIONS} onChange={(v) => v && update(p, { type: v })} ariaLabel={`Jenis ${p.name}`} />
                       </td>
                       <td>{p.isActive ? <Pill tone="ok">aktif</Pill> : <Pill>nonaktif</Pill>}</td>
+                      <td><InstallmentCell key={p.monthlyInstallment ?? 0} party={p} onSave={(x) => update(p, { monthlyInstallment: x })} /></td>
                       <td className="act">
                         <button className="linkbtn" onClick={() => update(p, { isActive: !p.isActive })}>{p.isActive ? "Nonaktifkan" : "Aktifkan"}</button>
                       </td>
                     </tr>
                   ))}
-                  {!rows.length && <tr><td colSpan={4} className="empty-row">Belum ada pihak.</td></tr>}
+                  {!rows.length && <tr><td colSpan={5} className="empty-row">Belum ada pihak.</td></tr>}
                 </tbody>
               </table>
             </div>

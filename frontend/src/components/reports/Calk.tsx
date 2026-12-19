@@ -7,6 +7,7 @@ import { useToast } from "../../context/ToastContext";
 import { reportFilename, reportPeriod } from "../../utils/format";
 import { ErrorBox, Field, Loading } from "../ui";
 import ExportMenu from "../ExportMenu";
+import { loadSigners } from "./signers";
 import ProvisionalNote from "./ProvisionalNote";
 import type { ExportSpec } from "../../utils/exportTable";
 import type { NoteSection, NotesReport } from "../../types";
@@ -121,7 +122,7 @@ export default function Calk({ asOf }: { asOf?: string }) {
         <div className="btns" style={{ margin: 0 }}>
           {canEdit && <button className="btn ghost" onClick={() => setDraft(data.sections.map(({ title, body }) => ({ title, body })))}>Ubah teks</button>}
           {canEdit && !data.isDefault && <button className="btn ghost" disabled={busy} onClick={() => save(null)}>Teks bawaan</button>}
-          <ExportMenu build={() => calkExport(data)} />
+          <ExportMenu build={async () => ({ ...calkExport(data), signers: await loadSigners(data) })} />
         </div>
       </div>
       <ol className="calk">

@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { reportApi } from "../api";
-import { BULAN, lastDay, periodLabel, reportFilename, provisionalRange, reportPeriod, tgl } from "../utils/format";
+import { BULAN, lastDay, num, periodLabel, reportFilename, provisionalRange, reportPeriod, tgl } from "../utils/format";
 import { Field, PageHeader } from "../components/ui";
 import ExportMenu from "../components/ExportMenu";
 import { toExport } from "../components/reports/ReportTable";
 import PeriodToggle from "../components/reports/PeriodToggle";
 import Calk, { calkExport } from "../components/reports/Calk";
 import type { ExportBundle } from "../utils/exportTable";
+import { loadSigners } from "../components/reports/signers";
 import { Built, monthCols, Statement } from "../components/reports/Statement";
 import { balanceSheetRows, cashFlowRows, equityRows, profitLossRows, trialBalanceRows } from "../components/reports/buildRows";
 import GeneralLedger from "../components/reports/GeneralLedger";
@@ -27,6 +28,10 @@ const LOADERS: Record<Exclude<Tab, "bb" | "ck">, [string, (asOf?: string) => Pro
     const r = await reportApi.balanceSheet(asOf);
     return {
       year: r.year, closedMonth: r.closedMonth, provisional: r.provisional, rows: balanceSheetRows(r),
+      note: "Jangka pendek = jatuh tempo dalam 12 bulan setelah tanggal laporan, dihitung dari cicilan per bulan di menu Pihak atau jatuh tempo di jurnal."
+        + (r.unknownMaturity.length
+          ? ` Belum ada cicilan atau jatuh tempo: ${r.unknownMaturity.map((u) => `${u.party || "pihak belum dipilih"} (Rp ${num(u.amount)})`).join(", ")}, jadi seluruhnya masih dianggap di atas 12 bulan.`
+          : ""),
       columns: [`1 Jan ${r.year}`, r.provisional ? `${tgl(r.provisional.asOf)}*` : r.closedMonth ? tgl(lastDay(r.year, r.closedMonth)) : "–"],
     };
   }],
@@ -56,11 +61,12 @@ async function buildPackage(asOf?: string): Promise<ExportBundle> {
   const [built, notes] = await Promise.all([Promise.all(keys.map((k) => LOADERS[k][1](asOf))), reportApi.notes(asOf)]);
   if (!built[0].closedMonth) throw new Error("Belum ada bulan yang ditutup.");
   const period = reportPeriod(built[0]);
+  const signers = await loadSigners(built[0]);
   return {
     filename: reportFilename(`paket-laporan-${built[0].year}-${String(built[0].closedMonth).padStart(2, "0")}`, built[0]),
     parts: [
-      ...built.map((b, i) => ({ filename: "", title: LOADERS[keys[i]][0], period, ...toExport(b.columns, b.rows, b.firstHeader) })),
-      calkExport(notes),
+      ...built.map((b, i) => ({ filename: "", title: LOADERS[keys[i]][0], period, ...toExport(b.columns, b.rows, b.firstHeader), signers })),
+      { ...calkExport(notes), signers },
     ],
   };
 }
@@ -107,7 +113,7 @@ export default function ReportsPage() {
           </button>
         ))}
       </div>
-      {tab === "bb" ? <GeneralLedger asOf={asOf} /> : tab === "ck" ? <Calk asOf={asOf} /> : <Statement key={tab} title={LOADERS[tab][0]} load={LOADERS[tab][1]} asOf={asOf} />}
+      {tab === "bb" ? <GeneralLedger asOf={asOf} /> : tab === "ck" ? <Calk asOf={asOf} /> : <Statement key={tab} title={LOADERS[tab][0]} load={LOADERS[tab][1]} asOf={asOf} signed />}
     </>
   );
 }

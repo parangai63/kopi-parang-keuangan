@@ -15,13 +15,15 @@ export interface BackupYearMeta {
   businessName: string;
   revenueTarget: number;
   receiptRequiredFrom: number;
+  preparedBy: string;
+  approvedBy: string;
   limits: { foodCost: number; payroll: number; occupancy: number; primeCost: number; netMargin: number };
   /** per kode akun */
   accountMeta: Record<string, { reportLine: string | null; description: string | null; isActive?: boolean }>;
   /** rincian saldo awal per pihak (hanya tahun buku pertama) */
   openingDetails: { account: string; party: string; amount: number }[];
   events: { name: string; startDate: string | null; notes: string | null; log: { date: string; note: string }[] }[];
-  parties: { name: string; type: string; isActive: boolean }[];
+  parties: { name: string; type: string; isActive: boolean; monthlyInstallment: number | null }[];
   /** semua jurnal UMUM tahun ini, termasuk yang dibatalkan */
   journalLog: {
     voucherNo: string; date: string; receiptNo: string; dueDate: string | null; voidedAt: string | null;
@@ -497,6 +499,8 @@ function addAppendices(wb: Workbook, input: EngineInput, meta: BackupYearMeta) {
   let r = table(L, 4, "Pengaturan tambahan", ["Parameter", "Nilai"], ["t", "n"], [
     ["Batas selisih tunai (status Omzet Harian)", S.cashDiffThreshold],
     ["Nota wajib mulai (0 = tidak wajib)", meta.receiptRequiredFrom],
+    ["Laporan disusun oleh", meta.preparedBy],
+    ["Laporan disetujui oleh", meta.approvedBy],
     ["Toleransi selisih pembelian Parang-ops", `${+(S.opsPurchaseTolerancePct * 100).toFixed(2)}%`],
     ["Toleransi selisih penjualan Parang-ops", `${+(S.opsSalesTolerancePct * 100).toFixed(2)}%`],
   ]);
@@ -508,8 +512,8 @@ function addAppendices(wb: Workbook, input: EngineInput, meta: BackupYearMeta) {
     meta.closings.map((c) => [bulan(c.month), c.closedAt, c.reopenedAt]));
   r = table(L, r, "Cocokkan saldo kas", ["Tanggal", "Akun", "Saldo aplikasi", "Saldo sebenarnya", "Selisih", "Penjelasan"], ["d", "t", "n", "n", "n", "t"],
     meta.reconciliations.map((c) => [c.date, c.account, c.bookBalance, c.actualBalance, c.actualBalance - c.bookBalance, c.note]));
-  r = table(L, r, "Pihak (karyawan, supplier, dll.)", ["Nama", "Jenis", "Status"], ["t", "t", "t"],
-    meta.parties.map((p) => [p.name, p.type, p.isActive ? "Aktif" : "Nonaktif"]));
+  r = table(L, r, "Pihak (karyawan, supplier, dll.)", ["Nama", "Jenis", "Status", "Cicilan per bulan"], ["t", "t", "t", "n"],
+    meta.parties.map((p) => [p.name, p.type, p.isActive ? "Aktif" : "Nonaktif", num(p.monthlyInstallment)]));
   r = table(L, r, "Event", ["Nama", "Tanggal mulai", "Catatan"], ["t", "d", "t"],
     meta.events.map((e) => [e.name, e.startDate, e.notes]));
   r = table(L, r, "Catatan event", ["Event", "Tanggal", "Catatan"], ["t", "t", "t"],
