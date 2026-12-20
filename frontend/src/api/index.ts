@@ -1,7 +1,7 @@
 // Endpoint per modul. Satu file karena tiap modul hanya beberapa baris.
 import { api, apiDownload, qs } from "./client";
 import type {
-  Account, AssetList, AuditRow, BalanceSheetReport, CashFlowReport, ClosingPreview, DailyDay, DailyMonth,
+  Account, AssetList, OpsFiguresFromParangOps, AuditRow, BalanceSheetReport, CashFlowReport, ClosingPreview, DailyDay, DailyMonth,
   Dashboard, EquityReport, EventItem, EventResult, GeneralLedgerReport, JournalPage, KasirOverview, Me, NoteSection, NotesReport, OpeningDetail, Party, PartyBalanceData, ReconciliationPageData,
   ProfitLossReport, Provisional, SalesRecapReport, Settings, TaxReport, TrialBalanceRow, UserRow,
 } from "../types";
@@ -168,6 +168,8 @@ export const closingApi = {
     api<Id>(`/closing/tax-filing/${month}`, { method: "PUT", body }),
   saveOps: (month: number, body: { stockValue: number | null; purchasesTotal: number | null; salesTotal: number | null; note?: string }) =>
     api<Id>(`/closing/ops-figures/${month}`, { method: "PUT", body }),
+  /** Hanya mengambil angka dari Parang-ops untuk mengisi form; tidak menyimpan. */
+  fromParangOps: (month: number) => api<OpsFiguresFromParangOps>(`/closing/ops-figures/${month}/parang-ops`),
   close: (body: { ackRecurring: boolean; ackNotOkDays: boolean }) =>
     api<{ month: number; checks: { label: string; ok: boolean }[] }>("/closing/close", { method: "POST", body }),
   reopen: () => api<{ month: number }>("/closing/reopen", { method: "POST" }),

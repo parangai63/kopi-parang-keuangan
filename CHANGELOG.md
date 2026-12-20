@@ -1,5 +1,15 @@
 # Perubahan
 
+## 20 Desember 2026: terhubung dengan Parang-ops
+
+- **Tutup Buku** punya tombol **Ambil dari Parang-ops**: nilai stok akhir, total pembelian, dan penjualan Majoo terisi
+  dari Parang-ops. Form hanya diisi; admin mengecek lalu menyimpan seperti biasa. Nilai stok dikosongkan bila Parang-ops
+  tidak menyimpan nilai akhir bulan itu, dan penjualan dikosongkan bila impor Majoo belum mencakup semua hari.
+- Endpoint baru `GET /api/integration/revenue` untuk kartu **Food Cost %** di Dashboard Owner Parang-ops: pendapatan
+  bersih per rentang tanggal, sama dengan Laba Rugi untuk satu bulan penuh. Baca saja, dengan kunci rahasia.
+- Perlu tiga variabel di Vercel: `KPK_INTEGRATION_KEY`, `KPK_PARANG_OPS_URL`, `KPK_PARANG_OPS_KEY`. Tanpa itu
+  integrasi mati dan semua tetap seperti sebelumnya. Tidak perlu migrasi.
+
 ## 20 Desember 2026: jurnal multi-baris
 
 - Form Jurnal punya **+ Pecah sisi kredit / debet**: satu transaksi bisa dibayar dari beberapa akun, mis. belanja

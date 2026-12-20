@@ -1,7 +1,7 @@
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
-import { authRoutes, apiRoutes } from "./routes";
+import { authRoutes, apiRoutes, integrationRoutes } from "./routes";
 import { errorMiddleware } from "./utils/httpError";
 import { fiscalYearMiddleware } from "./utils/fiscalContext";
 
@@ -22,6 +22,8 @@ app.get("/health", (_req, res) => {
 });
 
 app.use("/api/auth", authRoutes);
+// Harus sebelum /api: apiRoutes mewajibkan login untuk semua yang lewat.
+app.use("/api/integration", integrationRoutes);
 app.use("/api", apiRoutes);
 
 // Fallback 404

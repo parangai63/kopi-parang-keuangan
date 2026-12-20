@@ -24,7 +24,9 @@ Sumber kebenaran: `docs/SPESIFIKASI.md`. Kalau kode dan spesifikasi berbeda, iku
 - Koneksi ke Parang-ops **boleh** bila data dari sana dibutuhkan (keputusan 20 Des 2026): API, import, atau akses baca
   ke datanya. Database dan akun tiap aplikasi tetap milik sendiri. Jangan menambah koneksi ke Majoo.
 - **Jangan** menambah modul stok/resep/absensi di sini. Laba/kas/utang hanya dihitung di sini.
-- Saat ini jembatannya 3 angka bulanan Parang-ops yang diketik manual di Tutup Buku (`ops_monthly_figures`).
+- Jembatannya: 3 angka bulanan Parang-ops di Tutup Buku (`ops_monthly_figures`), diambil lewat tombol (API Parang-ops) atau
+  diketik, selalu dicek dan disimpan admin; dan `GET /api/integration/revenue` yang dibaca Parang-ops untuk Food Cost %.
+  Keduanya server-ke-server dengan kunci rahasia (`services/integrationService.ts`, spesifikasi "Integrasi dengan Parang-ops").
 
 ## Peta kode
 

@@ -18,8 +18,13 @@ mencatat **uang**.
 * **DILARANG**: API call ke Majoo atau import file Majoo.
 * **DILARANG** menambah modul stok, resep, HPP per menu, atau absensi di sini. Sebaliknya, laba, kas, dan
   utang **hanya** dihitung di sini.
-* Jembatan yang sudah ada: **3 angka bulanan yang diketik manual** di wizard Tutup Buku
-  (`ops_monthly_figures`): nilai stok akhir (wajib), total pembelian (wajib), total penjualan Majoo (opsional).
+* Jembatan yang sudah ada: **3 angka bulanan** di wizard Tutup Buku (`ops_monthly_figures`): nilai stok akhir (wajib),
+  total pembelian (wajib), total penjualan Majoo (opsional). Tombol **Ambil dari Parang-ops** hanya mengisi form; admin
+  mengecek lalu menyimpan, jadi angka Parang-ops tidak pernah masuk pembukuan tanpa disimpan orang.
+* Arah sebaliknya: Parang-ops membaca pendapatan bersih per rentang tanggal (`GET /api/integration/revenue`) untuk kartu
+  Food Cost %. Baca saja; tidak ada data Parang-ops yang menulis ke sini.
+* Kedua endpoint memakai kunci rahasia server-ke-server di header `X-Integration-Key` (`KPK_INTEGRATION_KEY`,
+  `KPK_PARANG_OPS_KEY`), bukan login. Tanpa kunci, integrasi mati.
 * Angka POS diambil dari **laporan tutup kasir Majoo** dan diketik kasir setiap hari.
 * Nama karyawan & supplier di tabel `parties` berejaan **sama persis** dengan master Staff/Suppliers
   Parang-ops.

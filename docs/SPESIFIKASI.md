@@ -19,7 +19,7 @@ Sistem Excel saat ini terdiri dari 18 sheet: 5 sheet input (Pengaturan, Omzet Ha
 
 **Di luar lingkup:** koneksi apa pun ke Majoo, stok per item, resep dan HPP per menu, absensi staf, penggajian, serta e-Faktur atau pelaporan pajak online.
 
-**Aplikasi ini berdiri sendiri.** Kopi Parang punya dua aplikasi internal dengan tugas berbeda: Parang-ops mengurus barang dan operasional kedai, sedangkan aplikasi ini mengurus uang dan laporan keuangan. Keduanya boleh terhubung bila Keuangan membutuhkan data dari Parang-ops (keputusan 20 Des 2026). Angka POS diambil dari laporan tutup kasir Majoo dan diinput manual. Tiga angka dari Parang-ops dipindahkan manual saat tutup buku, dengan aturan di bagian Batas dengan Parang-ops.
+**Aplikasi ini berdiri sendiri.** Kopi Parang punya dua aplikasi internal dengan tugas berbeda: Parang-ops mengurus barang dan operasional kedai, sedangkan aplikasi ini mengurus uang dan laporan keuangan. Keduanya boleh terhubung bila Keuangan membutuhkan data dari Parang-ops (keputusan 20 Des 2026). Angka POS diambil dari laporan tutup kasir Majoo dan diinput manual. Tiga angka dari Parang-ops diambil lewat tombol di Tutup Buku (atau diketik), dicek admin, lalu disimpan, dengan aturan di bagian Batas dengan Parang-ops. Sebaliknya, Parang-ops membaca pendapatan bersih dari sini untuk kartu Food Cost %.
 
 Acuan utama untuk tim: file Excel v2 tersebut. Jika ada perbedaan antara dokumen ini dan rumus di Excel, rumus Excel yang benar sampai disepakati lain.
 
@@ -27,16 +27,17 @@ Acuan tampilan: [prototipe yang bisa diklik](https://claude.ai/artifact/Frhygf7n
 
 ## Batas dengan Parang-ops
 
-Parang-ops mencatat **barang**, aplikasi ini mencatat **uang**. Tidak ada data yang mengalir otomatis di antara keduanya, jadi aturan di bawah ini mencegah data dobel atau saling bertentangan. Gambaran Parang-ops di sini berdasarkan versi Juli 2026 (v56); tim perlu mencocokkannya dengan versi terbaru.
+Parang-ops mencatat **barang**, aplikasi ini mencatat **uang**. Yang menyeberang hanya angka, lewat API baca-saja dengan kunci rahasia server-ke-server (lihat Integrasi dengan Parang-ops); aturan di bawah ini mencegah data dobel atau saling bertentangan. Gambaran Parang-ops di sini berdasarkan versi Juli 2026 (v56); tim perlu mencocokkannya dengan versi terbaru.
 
 ```mermaid
 flowchart LR
   M["Majoo (POS)"] -- "import Excel: Laporan Penjualan Produk" --> O["Parang-ops<br/>barang: stok, pembelian, resep, HPP per menu, staf"]
   M -- "laporan tutup kasir, diketik kasir tiap hari" --> K["Kopi Parang Keuangan<br/>uang: omzet, setoran, jurnal, aset, pajak, laporan"]
-  O -. "3 angka, manual saat tutup buku" .-> K
+  O -. "3 angka saat tutup buku (API, dicek admin)" .-> K
+  K -. "pendapatan bersih per tanggal (API), untuk Food Cost %" .-> O
 ```
 
-Majoo dibaca dua kali dari laporan berbeda, dan Parang-ops hanya menyerahkan tiga angka bulanan. Tidak ada garis yang berjalan otomatis.
+Majoo dibaca dua kali dari laporan berbeda. Parang-ops hanya menyerahkan tiga angka bulanan, dan angka itu baru masuk ke pembukuan setelah admin menyimpannya.
 
 ### Siapa mencatat apa
 
@@ -53,13 +54,25 @@ Majoo dibaca dua kali dari laporan berbeda, dan Parang-ops hanya menyerahkan tig
 | Beli peralatan (≥ Rp1 juta) | Tidak dicatat | Aset Tetap dan jurnal |
 | Sewa, tagihan, pajak, prive, utang, event | Tidak dicatat | Jurnal |
 
-### Tiga angka yang dipindahkan manual setiap tutup buku
+### Tiga angka dari Parang-ops setiap tutup buku
 
 | Angka | Diambil dari Parang-ops | Dipakai Keuangan untuk | Status |
 | --- | --- | --- | --- |
 | Nilai stok akhir bulan | Jumlah nilai semua stok (bahan, repacked, prepared) setelah stok opname | Jurnal penyesuaian persediaan, supaya HPP per bulan benar | Wajib |
 | Total pembelian bulan itu | Jumlah nilai Stock Purchase bertanggal di bulan itu | Dibandingkan dengan jurnal Biaya Bahan Baku + Biaya Penyajian; menangkap nota yang hanya dicatat di satu aplikasi | Wajib |
 | Total penjualan Majoo | Jumlah penjualan hasil import bulan itu | Dibandingkan dengan omzet tercatat di Omzet Harian | Opsional |
+
+### Integrasi dengan Parang-ops
+
+Dua endpoint baca-saja, masing-masing dengan kunci rahasia sendiri di header `X-Integration-Key` (minimal 32 karakter). Tanpa kunci, integrasi mati dan aplikasi tetap jalan seperti sebelumnya.
+
+| Arah | Endpoint | Isi | Variabel |
+| --- | --- | --- | --- |
+| Keuangan → Parang-ops | `GET /api/integration/monthly-summary?month=YYYY-MM` (di Parang-ops) | Nilai stok akhir bulan, total pembelian, penjualan Majoo (hanya bila impornya mencakup semua hari), peringatan stok | Keuangan: `KPK_PARANG_OPS_URL`, `KPK_PARANG_OPS_KEY` = `INTEGRATION_KEY` Parang-ops |
+| Parang-ops → Keuangan | `GET /api/integration/revenue?from=YYYY-MM-DD&to=YYYY-MM-DD` (di sini, maks. 92 hari) | Pendapatan bersih = omzet bersih Omzet Harian dikurangi PBJT (rumus Logika 9), hari buka, hari belum OK, batas food cost, tanggal tutup buku terakhir | Keuangan: `KPK_INTEGRATION_KEY`; Parang-ops: `KEUANGAN_API_URL`, `KEUANGAN_INTEGRATION_KEY` |
+
+- Tombol **Ambil dari Parang-ops** di Tutup Buku hanya mengisi form. Admin mengecek, boleh mengoreksi, lalu menyimpan (tercatat di audit log). Nilai stok hanya diisi bila Parang-ops benar-benar menyimpan nilai akhir bulan itu.
+- Food Cost % di Parang-ops = HPP aktual (antara dua stok opname) ÷ pendapatan bersih Keuangan untuk tanggal yang sama. Pendapatan non-kafe dan merchandise tidak ikut. Angka Keuangan hanya dibaca, tidak disimpan di Parang-ops.
 
 ### Aturan agar tidak bertabrakan
 
