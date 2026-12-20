@@ -19,6 +19,8 @@
 
 - Pelunasan Utang Usaha tidak lagi selalu masuk "beban operasional lainnya", tetapi mengikuti asal tagihannya (bahan baku,
   gaji, alat, dan seterusnya). Total arus kas dan laporan lain tidak berubah. Pilih pihak yang sama saat membeli dan melunasi.
+- Hanya untuk jurnal yang dicatat sejak rilis 20 Des 2026 (`CASH_FLOW_BY_SOURCE_FROM`): pelunasan yang sudah ada tetap di
+  baris lamanya, jadi tidak ada angka laporan yang bergeser.
 - `engine.ts` berubah (angka patokan tetap). Tidak perlu migrasi.
 
 ## 17 Desember 2026: utang & piutang per pihak

@@ -89,6 +89,8 @@ export interface EngineJournal {
   /** jurnal umum yang dibuat dari modul lain, mis. "fixed_asset" + id aset; tidak dipakai rumus */
   sourceType?: string;
   sourceRef?: string;
+  /** dicatat sebelum aturan pelunasan per asal tagihan (K10): pelunasannya tetap di baris arus kas akun utang itu */
+  legacyCashFlow?: boolean;
 }
 
 export interface EngineAsset {
@@ -183,6 +185,7 @@ export interface LedgerEntry {
   sourceType?: string;
   sourceRef?: string;
   isInventoryAdjustment?: boolean;
+  legacyCashFlow?: boolean;
 }
 
 export interface AssetSchedule {

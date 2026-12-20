@@ -10,6 +10,12 @@ import { getActiveSettings, getFirstFiscalYear, getSettingsForYear, toEngineSett
 import { dailyInclude, toEngineDay } from "./dailyMapping";
 import { journalPairs } from "../utils/journalPairs";
 
+/**
+ * K10 (pelunasan Utang Usaha mengikuti asal tagihannya) hanya untuk jurnal yang dicatat sejak rilisnya, supaya
+ * baris arus kas laporan yang sudah ada tidak bergeser (keputusan 20 Des 2026).
+ */
+export const CASH_FLOW_BY_SOURCE_FROM = new Date("2026-12-20T00:30:52Z");
+
 type Db = Prisma.TransactionClient | typeof prisma;
 
 /**
@@ -76,6 +82,7 @@ export async function loadEngineInput(db: Db = prisma, settingsArg?: Setting, cl
         receiptNo: e.receiptNo ?? "",
         dueDate: e.dueDate ? toISODate(e.dueDate) : null,
         ...(e.sourceType ? { sourceType: e.sourceType, sourceRef: e.sourceRef ?? "" } : {}),
+        ...(e.createdAt < CASH_FLOW_BY_SOURCE_FROM ? { legacyCashFlow: true } : {}),
       }))),
     assets: assets.map((a) => ({
       id: a.id,

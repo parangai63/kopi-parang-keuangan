@@ -310,6 +310,7 @@ export function compute(input: EngineInput): EngineResult {
     debit: j.debit, credit: j.credit, amount: j.amount, description: j.description,
     event: j.event, party: j.party, receiptNo: j.receiptNo, kind: "UMUM",
     ...(j.sourceType ? { sourceType: j.sourceType, sourceRef: j.sourceRef } : {}),
+    ...(j.legacyCashFlow ? { legacyCashFlow: true } : {}),
   }));
 
   // Jurnal 9: penyesuaian persediaan dari nilai stok akhir Parang-ops. Hanya untuk bulan yang
@@ -467,7 +468,8 @@ export function compute(input: EngineInput): EngineResult {
     if (j.month > BLN) continue;
     const ownLine = A[ce.counter].cashFlowLine;
     let rest = ce.effect;
-    for (const p of payables.paid.get(j) ?? []) {
+    // Tagihan tetap dikurangi (urutan FIFO benar), tapi pelunasan lama tidak dipindah barisnya.
+    for (const p of j.legacyCashFlow ? [] : payables.paid.get(j) ?? []) {
       addToLine(A[p.source]?.cashFlowLine ?? ownLine, j.month, -p.amount);
       rest += p.amount;
     }
