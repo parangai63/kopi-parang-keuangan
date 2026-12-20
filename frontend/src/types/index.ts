@@ -518,6 +518,16 @@ export interface OpsCheckMonth {
   salesFlag: boolean;
 }
 
+/** Angka Parang-ops untuk Tutup Buku. Null = jangan dipakai, alasannya di notes. */
+export interface OpsFiguresFromParangOps {
+  month: number;
+  stockValue: number | null;
+  purchasesTotal: number | null;
+  salesTotal: number | null;
+  purchaseCount: number;
+  notes: string[];
+}
+
 export interface ClosingPreview {
   year: number;
   closedMonth: number;

@@ -352,7 +352,7 @@ model TaxFiling {
   @@map("tax_filings")
 }
 
-/// Tiga angka dari Parang-ops, DIKETIK MANUAL saat tutup buku. Tidak ada koneksi otomatis.
+/// Tiga angka dari Parang-ops untuk tutup buku: diketik, atau diambil dari API Parang-ops lalu dicek dan disimpan admin.
 model OpsMonthlyFigure {
   id             Int      @id @default(autoincrement())
   year           Int

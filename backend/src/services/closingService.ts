@@ -153,7 +153,7 @@ export async function saveTaxFiling(
   return row.id;
 }
 
-/** Tiga angka dari Parang-ops — diketik manual (TIDAK ada koneksi ke Parang-ops). */
+/** Tiga angka dari Parang-ops: diketik, atau diisi dari tombol "Ambil dari Parang-ops" (integrationService) lalu dicek admin. */
 export async function saveOpsFigures(
   user: SessionUser,
   month: number,
