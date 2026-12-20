@@ -21,3 +21,16 @@ export function expectsReceipt(debit: ReceiptAccount, credit: ReceiptAccount): b
 export function hasReceipt(receiptNo: string | null | undefined): boolean {
   return /[\p{L}\p{N}]/u.test((receiptNo ?? "").replace(/^\s*tanpa nota/i, ""));
 }
+
+/** Form mengecilkan foto menjadi beberapa ratus KB; batas ini hanya menahan kiriman yang tidak wajar. */
+const MAX_PHOTO_LENGTH = 3_000_000;
+const PHOTO_PATTERN = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
+
+/** undefined = tidak diubah, null = dihapus, string = foto baru (data URL). Sama dengan Parang-ops. */
+export function parseReceiptPhoto(value: unknown, fail: (message: string) => Error): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  if (typeof value !== "string" || value.length > MAX_PHOTO_LENGTH) throw fail("Foto nota terlalu besar. Coba foto ulang.");
+  if (!PHOTO_PATTERN.test(value)) throw fail("Foto nota harus berupa gambar (JPEG, PNG, atau WebP).");
+  return value;
+}

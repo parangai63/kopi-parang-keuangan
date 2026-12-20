@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { Camera, Pencil, Trash2 } from "lucide-react";
 import { journalApi, masterApi } from "../api";
 import { useApi } from "../utils/useApi";
 import { useAuth } from "../context/AuthContext";
@@ -11,6 +11,7 @@ import JournalForm from "../components/JournalForm";
 import QuickEntry, { QUICK, QuickKind } from "../components/QuickEntry";
 import AccountSelect from "../components/AccountSelect";
 import Select from "../components/Select";
+import { ReceiptPhotoViewer } from "../components/ReceiptPhoto";
 
 const PAGE_SIZE = 60;
 
@@ -32,6 +33,7 @@ export default function JournalPage() {
   const [page, setPage] = useState(1);
   // null = form tertutup, "new" = transaksi baru, angka = id jurnal yang diedit.
   const [form, setForm] = useState<null | "new" | number>(null);
+  const [viewPhoto, setViewPhoto] = useState<{ id: number; title: string } | null>(null);
   const [quick, setQuick] = useState<QuickKind | null>(null);
   const accounts = useApi(() => masterApi.accounts(), []);
   const events = useApi(() => masterApi.events(), []);
@@ -251,6 +253,16 @@ export default function JournalPage() {
                     {j.sourceType === "fixed_asset" && <> <Pill tone="tag">dari Aset Tetap</Pill></>}
                     {j.party && <span className="note"> · {j.party}</span>}
                     {j.receiptNo && <span className="note"> · {/^\s*tanpa nota/i.test(j.receiptNo) ? "" : "nota "}{j.receiptNo}</span>}
+                    {!cont && j.hasPhoto && j.id && (
+                      <>
+                        {" "}
+                        <button className="iconbtn" title="Lihat foto nota" aria-label={`Foto nota ${j.voucherNo}`}
+                          onClick={() => setViewPhoto({ id: j.id!, title: `Foto nota ${j.voucherNo}` })}
+                          style={{ verticalAlign: "middle" }}>
+                          <Camera />
+                        </button>
+                      </>
+                    )}
                     {j.missingReceipt && (d.receiptRequiredFrom > 0 || f.receipt) && <> <Pill tone="wait">belum ada nota</Pill></>}
                   </td>
                   {canEdit && (
@@ -286,6 +298,7 @@ export default function JournalPage() {
           )}
         </div>
       )}
+      {viewPhoto && <ReceiptPhotoViewer id={viewPhoto.id} title={viewPhoto.title} onClose={() => setViewPhoto(null)} />}
     </>
   );
 }

@@ -186,7 +186,7 @@ export interface JournalPage {
   page: number;
   pageSize: number;
   receiptRequiredFrom: number;
-  rows: (LedgerEntry & { missingReceipt: boolean })[];
+  rows: (LedgerEntry & { missingReceipt: boolean; hasPhoto?: boolean })[];
 }
 
 export interface ProfitLoss {

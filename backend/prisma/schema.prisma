@@ -216,6 +216,7 @@ model JournalEntry {
   event Event?        @relation(fields: [eventId], references: [id])
   party Party?        @relation(fields: [partyId], references: [id])
   lines JournalLine[]
+  receipt JournalReceipt?
 
   @@index([date])
   @@index([kind, date])
@@ -427,4 +428,16 @@ model AuditLog {
   @@index([tableName, recordId])
   @@index([at])
   @@map("audit_logs")
+}
+
+/// Foto nota (K9), gambar JPEG yang sudah dikecilkan di browser, disimpan sebagai data URL seperti Parang-ops.
+/// Tabel sendiri supaya daftar jurnal tidak ikut memuat gambar.
+model JournalReceipt {
+  entryId     Int          @id @map("entry_id")
+  image       String
+  updatedById Int?         @map("updated_by")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+  entry       JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+
+  @@map("journal_receipts")
 }

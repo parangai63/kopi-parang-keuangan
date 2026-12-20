@@ -118,7 +118,7 @@ Ada 8 modul input dan 12 modul laporan. Hampir setiap modul punya padanan sheet 
 | Modul | Sheet acuan | Fitur utama |
 | --- | --- | --- |
 | Omzet Harian | OMZET HARIAN | Satu baris per tanggal. Input angka laporan tutup kasir Majoo (tunai, EDC/QRIS), setoran tunai shift 1 dan 2, settlement EDC, compliment, bill owner, produk terjual, jumlah transaksi. Bon karyawan diisi per orang (pilih nama dari Pihak, isi nominal). Status per hari dihitung otomatis. Tampilan kalender bulanan dengan warna status. Mulai Desember 2026 setiap tanggal diisi per shift: shift 1 dan shift 2 punya angka, bon, selisih, omzet bersih, dan status sendiri, ditampilkan berdampingan dengan total hari (Logika 1). |
-| Jurnal | JURNAL | Form satu transaksi: tanggal, akun debet, akun kredit (dropdown dari daftar akun), nominal, keterangan, nomor nota, tag event, pihak. Satu sisi boleh dipecah lewat baris tambahan (mis. gaji dibayar sebagian dari kas dan sebagian memotong bon, atau belanja setengah tunai setengah utang): akun utama di sisi itu mendapat sisanya. Nomor bukti otomatis (JU-0001 dst). Tombol cepat Pindah kas, Prive, Setoran modal, dan Bayar gaji: pengguna memilih kasnya, akun debet/kredit diisi aplikasi; gaji yang dipotong bon disimpan sekaligus sebagai dua jurnal (Beban Gaji / Kas dan Beban Gaji / Piutang Lainnya). Filter per bulan, akun, event, jenis, dan pengeluaran yang belum ada notanya (Logika 17). Lampiran foto nota (opsional, fase 4). |
+| Jurnal | JURNAL | Form satu transaksi: tanggal, akun debet, akun kredit (dropdown dari daftar akun), nominal, keterangan, nomor nota, tag event, pihak. Satu sisi boleh dipecah lewat baris tambahan (mis. gaji dibayar sebagian dari kas dan sebagian memotong bon, atau belanja setengah tunai setengah utang): akun utama di sisi itu mendapat sisanya. Nomor bukti otomatis (JU-0001 dst). Tombol cepat Pindah kas, Prive, Setoran modal, dan Bayar gaji: pengguna memilih kasnya, akun debet/kredit diisi aplikasi; gaji yang dipotong bon disimpan sekaligus sebagai dua jurnal (Beban Gaji / Kas dan Beban Gaji / Piutang Lainnya). Filter per bulan, akun, event, jenis, dan pengeluaran yang belum ada notanya (Logika 17). Foto nota (opsional, bisa langsung dari kamera HP); di daftar ditandai ikon kamera dan dibuka saat diklik. |
 | Cocokkan Saldo | (baru) | Per akun kas dan tanggal: saldo menurut aplikasi, saldo sebenarnya (mutasi bank atau hitung fisik), selisih, dan penjelasannya. Riwayat bisa diekspor. |
 | Aset Tetap | ASET TETAP | Nama aset, tanggal perolehan, harga, masa manfaat (tahun), dibayar dari (kas/bank, utang, atau "sudah dicatat di Jurnal"), pihak, no. nota, jatuh tempo. Jadwal penyusutan per bulan dan nilai buku tampil otomatis. |
 | Pihak | (baru) | Daftar karyawan dan supplier. Ejaan nama harus sama dengan master Staff dan Suppliers di Parang-ops. Dipakai untuk bon karyawan, utang/piutang, dan pihak di jurnal. |
@@ -157,6 +157,7 @@ Semua nominal disimpan sebagai bilangan bulat Rupiah (`BIGINT`), bukan desimal a
 | `events` | name, start\_date, notes | Pengganti kolom "Tag Event" yang sekarang diketik bebas. |
 | `journal_entries` | voucher\_no (unik, JU-0001), date, description, receipt\_no, kind (UMUM, OTOMATIS, PENYESUAIAN), due\_date (jatuh tempo, boleh kosong), event\_id, party\_id, source\_type, source\_ref | `receipt_no` = nomor nota, untuk dicocokkan dengan Stock Purchase di Parang-ops. `source_*` diisi untuk jurnal otomatis, misalnya `daily_sales:2026-01`, `depreciation:2026-01`, `inventory:2026-10`. |
 | `journal_lines` | entry\_id, account\_id, debit, credit | Simpan sebagai baris debet/kredit agar bisa menampung transaksi majemuk nanti. Satu sisi tepat satu baris, sisi lain 1–9 baris (akun berbeda). Validasi: total debet = total kredit per entri. Mesin hitung dan cadangan Excel memakai pasangan debet–kredit: entri dipecah per baris di sisi yang banyak, dengan nomor bukti yang sama (`utils/journalPairs.ts`). Nota wajib dan jatuh tempo dinilai dari nominal total dan semua pasangannya. |
+| `journal_receipts` | entry\_id (PK, FK journal\_entries, cascade), image, updated\_by, updated\_at | Foto nota, satu per jurnal UMUM: JPEG yang dikecilkan di browser (sisi terpanjang 1400 px, kualitas 0,75; sama dengan Parang-ops), disimpan sebagai data URL, paling besar ±3 MB. Tabel sendiri supaya daftar jurnal tidak memuat gambar. Audit mencatat ukurannya saja. Tidak ikut cadangan Excel. |
 | `daily_sales` | date (unik), cash\_pos, edc\_pos, cash\_shift1, cash\_shift2, edc\_settled, compliment, owner\_bill, items\_sold, transactions, verified\_by, verified\_at | Angka POS dari laporan tutup kasir Majoo. Kolom turunan (total, selisih, omzet bersih, status) dihitung, tidak disimpan. Kosong (NULL) berbeda artinya dengan 0: kosong = belum direalisasi. |
 | `daily_sale_shifts` | daily\_sale\_id, shift (1/2), cash\_pos, edc\_pos, cash\_deposit, edc\_settled, compliment, owner\_bill, items\_sold, transactions | Angka per shift (tutup kasir Majoo per shift). Tanggal yang punya baris di sini adalah tanggal **per shift**: kolom angka di `daily_sales` kosong dan tidak dipakai. Tanggal tanpa baris di sini adalah tanggal **gabungan** (data lama Excel, satu angka per hari). |
 | `daily_staff_bons` | date, shift, party\_id, amount | Bon karyawan per orang per hari per shift (shift 0 = tanggal gabungan). Jumlahnya per tanggal = `staff_bon` di rumus omzet harian. |
@@ -339,10 +340,10 @@ Akun pendapatan dibaca sebagai −mutasi, akun beban sebagai +mutasi.
 
 ### 17. Nota wajib
 
-- Owner mengisi batas nominal di Pengaturan (`receipt_required_from`; 0 = tidak wajib). Jurnal UMUM yang disimpan atau diubah dengan nominal ≥ batas ditolak bila nomor notanya kosong.
+- Owner mengisi batas nominal di Pengaturan (`receipt_required_from`; 0 = tidak wajib). Jurnal UMUM yang disimpan atau diubah dengan nominal ≥ batas ditolak bila nomor nota dan foto nota sama-sama kosong.
 - Berlaku untuk akun debet beban dan pembelian barang (Inventori, Perlengkapan, Beban Dibayar di Muka, Peralatan), bila akun kreditnya kas atau utang. Tidak berlaku untuk gaji, prive, pindah kas, piutang, dan pelunasan utang.
 - Bila memang tidak ada nota, tulis "tanpa nota" beserta alasannya; tanda seperti "-" atau "tanpa nota" saja ditolak.
-- Jurnal lama tidak diubah. Filter "Belum ada nota" di Jurnal menampilkan pengeluaran yang notanya kosong (batas 0 = semua nominal), dan Tutup Buku mengingatkan jumlahnya tanpa menghalangi.
+- Jurnal lama tidak diubah. Filter "Belum ada nota" di Jurnal menampilkan pengeluaran yang nomor nota dan foto notanya kosong (batas 0 = semua nominal), dan Tutup Buku mengingatkan jumlahnya tanpa menghalangi.
 
 ### 18. Utang & piutang per pihak
 
@@ -458,7 +459,7 @@ Kerjakan dalam 4 fase. Fase 1 dan 2 sudah cukup untuk menggantikan Excel; fase 3
    - Selesai jika: semua angka patokan di bagian Migrasi cocok sampai rupiah, lalu Excel dan web berjalan paralel selama satu bulan tanpa selisih.
 3. **Fase 3: Analisis & ekspor.** Dashboard dengan grafik, Rekap Omzet, Analisis Event, Pajak (PBJT), CALK, ekspor Excel/PDF.
    - Selesai jika: owner bisa melihat dashboard dari HP dan mengunduh paket laporan bulanan dalam satu PDF.
-4. **Fase 4: Pengembangan lanjutan (opsional).** Lampiran foto nota, notifikasi (misalnya "setoran kemarin belum diisi"), anggaran per event, laporan pembanding antarbulan. Integrasi dengan Majoo atau Parang-ops **tidak** direncanakan; jika kelak dibutuhkan, dibahas sebagai proyek tersendiri.
+4. **Fase 4: Pengembangan lanjutan (opsional).** Notifikasi (misalnya "setoran kemarin belum diisi"), anggaran per event, laporan pembanding antarbulan. Integrasi dengan Majoo atau Parang-ops **tidak** direncanakan; jika kelak dibutuhkan, dibahas sebagai proyek tersendiri.
 
 Pertanyaan terbuka yang perlu diputuskan owner sebelum fase 2:
 

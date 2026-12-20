@@ -57,6 +57,7 @@ apiRoutes.post("/daily-sales/:date/verify", staff, h(ops.postDailyVerify));
 // Jurnal: owner & admin input/ubah, hanya owner yang membatalkan.
 apiRoutes.get("/journal", staff, h(ops.getJournal));
 apiRoutes.get("/journal/:id", staff, h(ops.getJournalById));
+apiRoutes.get("/journal/:id/photo", staff, h(ops.getJournalPhoto));
 apiRoutes.post("/journal", staff, h(ops.postJournal));
 apiRoutes.post("/journal/batch", staff, h(ops.postJournalBatch));
 apiRoutes.put("/journal/:id", staff, h(ops.putJournal));

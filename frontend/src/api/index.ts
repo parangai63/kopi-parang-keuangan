@@ -42,6 +42,8 @@ export interface JournalInput {
   partyId: number | "";
   /** jurnal multi-baris: sebagian nominal dari/ke akun lain di satu sisi; akun utama mendapat sisanya */
   splits?: JournalSplit[];
+  /** foto nota: tidak dikirim = tidak diubah, null = dihapus, data URL = foto baru */
+  receiptPhoto?: string | null;
 }
 export interface JournalSplit { side: "D" | "K"; accountId: number | ""; amount: number | null }
 
@@ -60,12 +62,14 @@ export interface JournalDetail {
   eventId: number | null;
   partyId: number | null;
   splits: { side: "D" | "K"; accountId: number; amount: number }[];
+  hasPhoto: boolean;
 }
 
 export const journalApi = {
   list: (f: { q?: string; month?: number | ""; account?: string; event?: string; kind?: string; receipt?: string; page?: number; pageSize?: number }) =>
     api<JournalPage>(`/journal${qs(f)}`),
   get: (id: number) => api<JournalDetail>(`/journal/${id}`),
+  photo: (id: number) => api<{ image: string; updatedAt: string }>(`/journal/${id}/photo`),
   create: (body: JournalInput) => api<{ id: number; voucherNo: string }>("/journal", { method: "POST", body: clean(body) }),
   /** Beberapa jurnal sekaligus: tersimpan semua atau tidak sama sekali. */
   createMany: (entries: JournalInput[]) =>

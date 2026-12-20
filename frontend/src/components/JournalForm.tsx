@@ -9,6 +9,7 @@ import { useAuth } from "../context/AuthContext";
 import { ErrorBox, Field, Loading, Panel } from "./ui";
 import MoneyInput from "./MoneyInput";
 import AccountSelect from "./AccountSelect";
+import { ReceiptPhotoField } from "./ReceiptPhoto";
 import type { Account, EventItem, Party } from "../types";
 
 /** Tanggal bawaan: hari ini, atau 31 Desember bila sedang melihat tahun buku lain (mis. koreksi tahun lalu). */
@@ -47,6 +48,10 @@ export default function JournalForm({
   const [loadErr, setLoadErr] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  // Foto nota: hanya dikirim bila diubah, supaya foto lama tidak ikut terkirim ulang setiap edit.
+  const [photo, setPhoto] = useState("");
+  const [photoChanged, setPhotoChanged] = useState(false);
+  const [photoLoading, setPhotoLoading] = useState(false);
   const set = (patch: Partial<JournalInput>) => { setErr(""); setV((s) => ({ ...s, ...patch })); };
 
   async function load() {
@@ -61,6 +66,12 @@ export default function JournalForm({
         description: j.description, receiptNo: j.receiptNo ?? "", dueDate: j.dueDate ?? "", eventId: j.eventId ?? "", partyId: j.partyId ?? "",
         splits: j.splits ?? [],
       });
+      setPhoto("");
+      setPhotoChanged(false);
+      if (j.hasPhoto) {
+        setPhotoLoading(true);
+        journalApi.photo(editId).then((p) => setPhoto(p.image)).catch(() => undefined).finally(() => setPhotoLoading(false));
+      }
     } catch (e) {
       setLoadErr(e instanceof Error ? e.message : "Gagal memuat jurnal.");
     } finally {
@@ -81,7 +92,8 @@ export default function JournalForm({
     if (splits.length && remainder <= 0) return setErr("Jumlah baris tambahan harus lebih kecil dari nominal total.");
     setBusy(true);
     try {
-      const r = editId ? await journalApi.update(editId, v) : await journalApi.create(v);
+      const body = { ...v, ...(photoChanged ? { receiptPhoto: photo || null } : {}) };
+      const r = editId ? await journalApi.update(editId, body) : await journalApi.create(body);
       onSaved(r.voucherNo, r.id);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Gagal menyimpan.");
@@ -135,6 +147,9 @@ export default function JournalForm({
             </Field>
             <Field label={needsReceipt ? "No. nota (wajib)" : "No. nota"}>
               <input autoComplete="off" value={v.receiptNo} onChange={(e) => set({ receiptNo: e.target.value })} placeholder="sama dengan di Parang-ops" />
+            </Field>
+            <Field label={needsReceipt ? "Foto nota (atau isi no. nota)" : "Foto nota (opsional)"}>
+              <ReceiptPhotoField value={photo} loading={photoLoading} onChange={(img) => { setErr(""); setPhoto(img); setPhotoChanged(true); }} />
             </Field>
             <Field label="Tag event">
               <Select
@@ -232,9 +247,9 @@ export default function JournalForm({
             </p>
           )}
           {debt.touches && !v.partyId && <p className="note warn-text">Pilih pihaknya supaya utang/piutang ini tercatat atas nama yang benar.</p>}
-          {needsReceipt && !v.receiptNo.trim() && (
+          {needsReceipt && !v.receiptNo.trim() && !photo && (
             <p className="note warn-text">
-              Pengeluaran mulai {rp(receiptRequiredFrom)} wajib ada nomor notanya. Kalau memang tidak ada, tulis "tanpa nota" dan
+              Pengeluaran mulai {rp(receiptRequiredFrom)} wajib ada nomor nota atau foto nota. Kalau memang tidak ada, tulis "tanpa nota" dan
               alasannya, mis. "tanpa nota, belanja di pasar".
             </p>
           )}

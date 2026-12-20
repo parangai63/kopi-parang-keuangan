@@ -1,5 +1,12 @@
 # Perubahan
 
+## 21 Desember 2026: foto nota
+
+- Form Jurnal punya isian **Foto nota** (bisa langsung dari kamera HP). Foto dikecilkan di browser lalu disimpan di database,
+  sama seperti Parang-ops. Di daftar Jurnal ada ikon kamera untuk membukanya.
+- Nota wajib kini terpenuhi oleh nomor nota **atau** foto nota. Data lama tidak berubah.
+- **Perlu migrasi** `20261221000000_journal_receipts` (menambah tabel `journal_receipts` saja).
+
 ## 20 Desember 2026: terhubung dengan Parang-ops
 
 - **Tutup Buku** punya tombol **Ambil dari Parang-ops**: nilai stok akhir, total pembelian, dan penjualan Majoo terisi

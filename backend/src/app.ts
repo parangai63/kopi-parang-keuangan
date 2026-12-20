@@ -13,7 +13,8 @@ const origins = (process.env.KPK_CORS_ORIGIN ?? "http://localhost:5174")
   .map((o) => o.trim())
   .filter(Boolean);
 app.use(cors({ origin: origins, credentials: true }));
-app.use(express.json({ limit: "2mb" }));
+// Foto nota (data URL, dikecilkan di browser) bisa sampai ±3 MB; batas Vercel 4,5 MB per permintaan.
+app.use(express.json({ limit: "4mb" }));
 app.use(cookieParser());
 app.use(fiscalYearMiddleware);
 
