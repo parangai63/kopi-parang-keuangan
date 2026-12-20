@@ -223,18 +223,21 @@ export default function JournalPage() {
               </tr>
             </thead>
             <tbody>
-              {d.rows.map((j) => (
+              {d.rows.map((j, i) => {
+                // Jurnal multi-baris tampil sebagai beberapa pasangan dengan nomor bukti yang sama.
+                const cont = i > 0 && j.kind === "UMUM" && d.rows[i - 1].voucherNo === j.voucherNo;
+                return (
                 <tr
-                  key={j.voucherNo}
-                  data-id={j.id}
+                  key={`${j.voucherNo}-${i}`}
+                  data-id={cont ? undefined : j.id}
                   className={j.id && j.id === form ? "editing" : j.id && j.id === savedId ? "just-saved" : undefined}
                   aria-current={j.id && j.id === form ? "true" : undefined}
                 >
                   <td className="mono acc">
                     {j.kind === "UMUM" ? (
                       <>
-                        {j.voucherNo}
-                        {j.id === form && <> <Pill tone="auto">sedang diedit</Pill></>}
+                        {cont ? <span className="note">↳</span> : j.voucherNo}
+                        {!cont && j.id === form && <> <Pill tone="auto">sedang diedit</Pill></>}
                       </>
                     ) : <Pill tone={j.kind === "OTOMATIS" ? "auto" : "adj"}>{j.kind === "OTOMATIS" ? "otomatis" : "penyesuaian"}</Pill>}
                   </td>
@@ -252,7 +255,7 @@ export default function JournalPage() {
                   </td>
                   {canEdit && (
                     <td className="act">
-                      {editable(j) && (
+                      {!cont && editable(j) && (
                         <>
                           <button className="iconbtn" title="Ubah" aria-label={`Ubah ${j.voucherNo}`} onClick={() => startEdit(j.id!)}>
                             <Pencil />
@@ -267,7 +270,8 @@ export default function JournalPage() {
                     </td>
                   )}
                 </tr>
-              ))}
+                );
+              })}
               {!d.rows.length && <tr><td colSpan={canEdit ? 7 : 6} className="empty-row">Tidak ada transaksi yang cocok dengan filter.</td></tr>}
             </tbody>
           </table>

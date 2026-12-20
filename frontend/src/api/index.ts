@@ -40,7 +40,10 @@ export interface JournalInput {
   dueDate?: string;
   eventId: number | "";
   partyId: number | "";
+  /** jurnal multi-baris: sebagian nominal dari/ke akun lain di satu sisi; akun utama mendapat sisanya */
+  splits?: JournalSplit[];
 }
+export interface JournalSplit { side: "D" | "K"; accountId: number | ""; amount: number | null }
 
 /** Bentuk GET /journal/:id (journalService.getJournal). */
 export interface JournalDetail {
@@ -56,6 +59,7 @@ export interface JournalDetail {
   dueDate: string | null;
   eventId: number | null;
   partyId: number | null;
+  splits: { side: "D" | "K"; accountId: number; amount: number }[];
 }
 
 export const journalApi = {
@@ -70,7 +74,10 @@ export const journalApi = {
   void: (id: number) => api<{ voucherNo: string }>(`/journal/${id}/void`, { method: "POST" }),
 };
 
-const clean = (b: JournalInput) => ({ ...b, dueDate: b.dueDate || null, eventId: b.eventId || null, partyId: b.partyId || null });
+const clean = (b: JournalInput) => ({
+  ...b, dueDate: b.dueDate || null, eventId: b.eventId || null, partyId: b.partyId || null,
+  splits: (b.splits ?? []).filter((x) => x.accountId || x.amount),
+});
 
 /** Utang & piutang per pihak per tanggal (hanya baca). */
 export const partyBalanceApi = {

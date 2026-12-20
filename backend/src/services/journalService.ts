@@ -76,7 +76,14 @@ export interface JournalInput {
   dueDate?: string | null;
   eventId?: number | null;
   partyId?: number | null;
+  /**
+   * Jurnal multi-baris (K4): sebagian nominal dari/ke akun lain di SATU sisi. Akun utama di sisi itu mendapat sisanya.
+   * Mis. gaji 3 jt: debet Beban Gaji, kredit Kas Tunai, split kredit Piutang Lainnya 500 rb → Kas Tunai 2,5 jt.
+   */
+  splits?: { side?: "D" | "K"; accountId?: number; amount?: unknown }[] | null;
 }
+
+type Line = { accountId: number; debit: bigint; credit: bigint };
 
 /** Jurnal umum yang dibuat dari Aset Tetap: hanya boleh diubah/dibatalkan lewat asetnya. */
 export const ASSET_SOURCE = "fixed_asset";
@@ -90,22 +97,54 @@ export async function validate(input: JournalInput) {
   const creditId = Number(input.creditAccountId);
   if (!debitId || !creditId) throw badRequest("Pilih akun debet dan akun kredit.");
   if (debitId === creditId) throw badRequest("Akun debet dan akun kredit tidak boleh sama.");
-  const accounts = await prisma.account.findMany({ where: { id: { in: [debitId, creditId] }, isActive: true } });
-  if (accounts.length !== 2) throw badRequest("Akun tidak ditemukan atau tidak aktif.");
   const amount = parseAmount(input.amount, "Nominal", { positive: true })!;
+
+  const rawSplits = (input.splits ?? []).filter((x) => x && (x.accountId || x.amount));
+  if (rawSplits.length > 8) throw badRequest("Paling banyak 8 baris tambahan.");
+  const side = rawSplits[0]?.side;
+  if (rawSplits.length && (side !== "D" && side !== "K" || rawSplits.some((x) => x.side !== side))) {
+    throw badRequest("Baris tambahan hanya boleh di satu sisi (semua debet atau semua kredit).");
+  }
+  const splits = rawSplits.map((x, i) => {
+    const accountId = Number(x.accountId);
+    if (!accountId) throw badRequest(`Pilih akun di baris tambahan ke-${i + 1}.`);
+    return { accountId, amount: parseAmount(x.amount, `Nominal baris tambahan ke-${i + 1}`, { positive: true })! };
+  });
+  const splitTotal = splits.reduce((n, x) => n + x.amount, 0n);
+  if (splits.length && splitTotal >= amount) throw badRequest("Jumlah baris tambahan harus lebih kecil dari nominal total, supaya akun utama tetap mendapat sisanya.");
+  const mainId = side === "D" ? debitId : creditId, otherId = side === "D" ? creditId : debitId;
+  const ids = splits.map((x) => x.accountId);
+  if (new Set([mainId, ...ids]).size !== ids.length + 1) throw badRequest("Akun di baris tambahan tidak boleh sama dengan akun lain di sisi yang sama.");
+  if (ids.includes(otherId)) throw badRequest("Akun yang sama tidak boleh di sisi debet dan kredit sekaligus.");
+
+  const accounts = await prisma.account.findMany({ where: { id: { in: [debitId, creditId, ...ids] }, isActive: true } });
+  if (accounts.length !== 2 + ids.length) throw badRequest("Akun tidak ditemukan atau tidak aktif.");
+  const byId = (id: number) => accounts.find((a) => a.id === id)!;
+  const lines: Line[] = side
+    ? [
+      { accountId: otherId, debit: side === "K" ? amount : 0n, credit: side === "D" ? amount : 0n },
+      ...[{ accountId: mainId, amount: amount - splitTotal }, ...splits].map((x) => ({
+        accountId: x.accountId, debit: side === "D" ? x.amount : 0n, credit: side === "K" ? x.amount : 0n,
+      })),
+    ]
+    : [{ accountId: debitId, debit: amount, credit: 0n }, { accountId: creditId, debit: 0n, credit: amount }];
+  // Pasangan debet–kredit seperti yang dibaca mesin (lihat utils/journalPairs.ts).
+  const pairs = lines.filter((l) => (side === "D" ? l.debit : l.credit) > 0n).map((l) => side === "D"
+    ? { debit: byId(l.accountId), credit: byId(otherId) }
+    : { debit: byId(side ? otherId : debitId), credit: byId(l.accountId) });
+
   const description = (input.description ?? "").trim();
   if (!description) throw badRequest("Isi keterangan agar transaksi mudah dicari nanti.");
   const limit = s.receiptRequiredFrom;
-  const debit = accounts.find((a) => a.id === debitId)!, credit = accounts.find((a) => a.id === creditId)!;
-  if (limit > 0n && amount >= limit && expectsReceipt(debit, credit) && !hasReceipt(input.receiptNo)) {
+  if (limit > 0n && amount >= limit && pairs.some((p) => expectsReceipt(p.debit, p.credit)) && !hasReceipt(input.receiptNo)) {
     throw badRequest(`Pengeluaran mulai Rp ${toNum0(limit).toLocaleString("id-ID")} wajib diisi nomor notanya. Kalau memang tidak ada, tulis "tanpa nota" dan alasannya.`);
   }
   // Jatuh tempo hanya bermakna bila jurnal ini menambah utang/piutang per pihak.
-  const addsDebt = partyAccountKind(credit) === "UTANG" || partyAccountKind(debit) === "PIUTANG";
+  const addsDebt = pairs.some((p) => partyAccountKind(p.credit) === "UTANG" || partyAccountKind(p.debit) === "PIUTANG");
   const dueDate = addsDebt && input.dueDate ? fromISODate(input.dueDate) : null;
   if (dueDate && dueDate < date) throw badRequest("Jatuh tempo tidak boleh sebelum tanggal transaksi.");
   return {
-    dueDate, date, debitId, creditId, amount, description,
+    dueDate, date, debitId, creditId, amount, description, lines,
     receiptNo: input.receiptNo?.trim() || null,
     eventId: input.eventId ? Number(input.eventId) : null,
     partyId: input.partyId ? Number(input.partyId) : null,
@@ -159,12 +198,7 @@ export async function insertJournal(
       voucherNo, date: v.date, description: v.description, receiptNo: v.receiptNo, dueDate: v.dueDate, kind: "UMUM",
       eventId: v.eventId, partyId: v.partyId, createdById: user.id, updatedById: user.id,
       sourceType: source?.type ?? null, sourceRef: source?.ref ?? null,
-      lines: {
-        create: [
-          { accountId: v.debitId, debit: v.amount, credit: 0n },
-          { accountId: v.creditId, debit: 0n, credit: v.amount },
-        ],
-      },
+      lines: { create: v.lines },
     },
     include,
   });
@@ -181,12 +215,7 @@ export async function replaceJournal(tx: Prisma.TransactionClient, user: Session
     data: {
       date: v.date, description: v.description, receiptNo: v.receiptNo, dueDate: v.dueDate, eventId: v.eventId, partyId: v.partyId,
       updatedById: user.id,
-      lines: {
-        create: [
-          { accountId: v.debitId, debit: v.amount, credit: 0n },
-          { accountId: v.creditId, debit: 0n, credit: v.amount },
-        ],
-      },
+      lines: { create: v.lines },
     },
     include,
   });
@@ -227,11 +256,16 @@ export async function voidJournal(user: SessionUser, id: number) {
 export async function getJournal(id: number) {
   const e = await prisma.journalEntry.findUnique({ where: { id }, include });
   if (!e || e.voidedAt) throw notFound("Jurnal tidak ditemukan.");
-  const d = e.lines.find((l) => l.debit > 0n)!;
-  const c = e.lines.find((l) => l.credit > 0n)!;
+  const lines = [...e.lines].sort((a, b) => a.id - b.id);
+  const debits = lines.filter((l) => l.debit > 0n), credits = lines.filter((l) => l.credit > 0n);
+  // Sisi yang punya lebih dari satu baris: baris pertama = akun utama, sisanya baris tambahan.
+  const side = debits.length > 1 ? "D" : credits.length > 1 ? "K" : null;
+  const multi = side === "D" ? debits : credits;
   return {
     id: e.id, voucherNo: e.voucherNo, date: toISODate(e.date), month: monthOf(toISODate(e.date)),
-    debitAccountId: d.accountId, creditAccountId: c.accountId, amount: toNum0(d.debit),
+    debitAccountId: debits[0].accountId, creditAccountId: credits[0].accountId,
+    amount: toNum0(debits.reduce((n, l) => n + l.debit, 0n)),
+    splits: side ? multi.slice(1).map((l) => ({ side, accountId: l.accountId, amount: toNum0(side === "D" ? l.debit : l.credit) })) : [],
     description: e.description, receiptNo: e.receiptNo, dueDate: e.dueDate ? toISODate(e.dueDate) : null, eventId: e.eventId, partyId: e.partyId,
   };
 }

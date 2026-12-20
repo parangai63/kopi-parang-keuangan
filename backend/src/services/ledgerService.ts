@@ -8,6 +8,7 @@ import { badRequest } from "../utils/httpError";
 import { toNum, toNum0 } from "../utils/money";
 import { getActiveSettings, getFirstFiscalYear, getSettingsForYear, toEngineSettings } from "./settingsService";
 import { dailyInclude, toEngineDay } from "./dailyMapping";
+import { journalPairs } from "../utils/journalPairs";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -61,28 +62,21 @@ export async function loadEngineInput(db: Db = prisma, settingsArg?: Setting, cl
     })),
     // Tanggal per shift masuk sebagai gabungan kedua shift (+ rincian shift untuk calcDay).
     daily: daily.map((d) => toEngineDay(toISODate(d.date), d)),
-    journal: entries.map((e) => {
-      const debitLine = e.lines.find((l) => l.debit > 0n);
-      const creditLine = e.lines.find((l) => l.credit > 0n);
-      if (!debitLine || !creditLine || e.lines.length !== 2) {
-        // Jurnal majemuk belum didukung form maupun mesin hitung.
-        throw new Error(`Jurnal ${e.voucherNo} harus tepat 1 baris debet dan 1 baris kredit.`);
-      }
-      return {
+    // Jurnal multi-baris dipecah menjadi beberapa pasangan debet–kredit dengan nomor bukti yang sama.
+    journal: entries.flatMap((e) => journalPairs(e.voucherNo, e.lines).map((p) => ({
         id: e.id,
         voucherNo: e.voucherNo,
         date: toISODate(e.date),
-        debit: debitLine.account.name,
-        credit: creditLine.account.name,
-        amount: toNum0(debitLine.debit),
+        debit: p.debit.name,
+        credit: p.credit.name,
+        amount: toNum0(p.amount),
         description: e.description,
         event: e.event?.name ?? "",
         party: e.party?.name ?? "",
         receiptNo: e.receiptNo ?? "",
         dueDate: e.dueDate ? toISODate(e.dueDate) : null,
         ...(e.sourceType ? { sourceType: e.sourceType, sourceRef: e.sourceRef ?? "" } : {}),
-      };
-    }),
+      }))),
     assets: assets.map((a) => ({
       id: a.id,
       name: a.name,

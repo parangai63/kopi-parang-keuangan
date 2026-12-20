@@ -1,5 +1,12 @@
 # Perubahan
 
+## 20 Desember 2026: jurnal multi-baris
+
+- Form Jurnal punya **+ Pecah sisi kredit / debet**: satu transaksi bisa dibayar dari beberapa akun, mis. belanja
+  Rp1 jt = Rp400 rb tunai + Rp600 rb utang, atau gaji Rp3 jt = Rp2,5 jt kas + Rp500 rb potong bon. Akun utama mendapat sisanya.
+- Di daftar Jurnal tampil sebagai beberapa baris dengan nomor bukti yang sama (baris lanjutan bertanda ↳). Laporan, arus kas,
+  utang per pihak, dan cadangan Excel membaca tiap pasangan. Jurnal lama tidak berubah. Tidak perlu migrasi.
+
 ## 20 Desember 2026: beli aset cukup dicatat sekali
 
 - Form **Aset Tetap** punya isian **Dibayar dari** (kas/bank atau utang), pihak, nomor nota, dan jatuh tempo. Jurnal
