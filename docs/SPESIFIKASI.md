@@ -150,7 +150,7 @@ Semua nominal disimpan sebagai bilangan bulat Rupiah (`BIGINT`), bukan desimal a
 
 | Tabel | Kolom penting | Catatan |
 | --- | --- | --- |
-| `settings` | business\_name, fiscal\_year, closed\_month (1–12), pbjt\_rate, price\_includes\_tax (bool), accrue\_pbjt (bool), revenue\_target, food\_cost\_limit, payroll\_limit, occupancy\_limit, prime\_cost\_limit, net\_margin\_target, cash\_diff\_threshold (default 50.000), receipt\_required\_from (default 0 = nota tidak wajib), ops\_purchase\_tolerance\_pct (default 5%), ops\_sales\_tolerance\_pct (default 2%) | Satu baris per tahun buku. |
+| `settings` | business\_name, fiscal\_year, closed\_month (1–12), pbjt\_rate, price\_includes\_tax (bool), accrue\_pbjt (bool), revenue\_target, food\_cost\_limit, payroll\_limit, occupancy\_limit, prime\_cost\_limit, net\_margin\_target, cash\_diff\_threshold (default 50.000), receipt\_required\_from (default 0 = nota tidak wajib), rent\_annual, rent\_start\_month (0 = tidak aktif), rent\_due\_day (default 5), rent\_party\_id (Logika 19), ops\_purchase\_tolerance\_pct (default 5%), ops\_sales\_tolerance\_pct (default 2%) | Satu baris per tahun buku. |
 | `accounts` | code (unik), name (unik), group (ASET, LIABILITAS, EKUITAS, PENDAPATAN, BEBAN), report\_line, normal\_side (D/K), cash\_category (KAS, OPERASI, INVESTASI, PENDANAAN, NONKAS), cash\_flow\_line (OP1–OP7, IN1, FN1–FN3), opening\_balance, description, is\_active | Data awal: 35 akun dari sheet AKUN (lihat Lampiran). Akun yang sudah dipakai tidak boleh dihapus, hanya dinonaktifkan. |
 | `opening_balance_details` | account\_id, party\_id, amount | Rincian saldo awal piutang dan utang per pihak. |
 | `parties` | name (unik), type (karyawan, supplier, pemberi pinjaman, owner, lainnya), is\_active | Pengganti kolom "Sub Akun / Pihak" yang sekarang diketik bebas. Ejaan nama sama dengan master Parang-ops; tidak ada ID atau tabel bersama. |
@@ -353,6 +353,17 @@ Akun pendapatan dibaca sebagai −mutasi, akun beban sebagai +mutasi.
 - Jatuh tempo boleh diisi di jurnal yang menambah utang/piutang, tidak boleh sebelum tanggal transaksi.
 - Transaksi tanpa pihak dan saldo awal yang belum dirinci ditampilkan sebagai "Pihak belum dipilih".
 - Di tahun buku berikutnya, tagihan yang belum lunas terbawa beserta pihak dan jatuh temponya. Halaman ini hanya membaca, tidak membuat jurnal.
+
+### 19. Sewa otomatis
+
+Keputusan owner (21 Des 2026): harga sewa disepakati per tahun, dibayar per bulan, jadi setiap bulan sewa menjadi utang ke pemilik tempat.
+
+- Owner mengisi di Pengaturan: harga sewa per tahun, bulan mulai (harus sesudah bulan tutup buku), tanggal jatuh tempo tiap bulan, dan pemilik tempat (pihak). Harga 0 atau bulan mulai 0 = tidak aktif.
+- Mesin membuat jurnal OTOMATIS Dr Biaya Sewa Tempat / Cr Utang Usaha Lancar sebesar harga tahunan ÷ 12 (dibulatkan ke rupiah) pada tanggal 1 setiap bulan mulai bulan itu, atas nama pemilik tempat, dengan jatuh tempo tanggal yang diatur (dipotong ke akhir bulan). Hanya bulan yang tanggal 1-nya sudah lewat (WIB; laporan sementara: s.d. tanggal laporan). Kode: `engine/rent.ts`.
+- Pembayaran lewat tombol cepat "Bayar sewa" di Jurnal: Dr Utang Usaha Lancar / Cr kas, pihak pemilik tempat, nominal bawaan sewa per bulan. Di Arus Kas masuk baris sewa (Logika 6), di Utang & Piutang tunggakannya tampil per bulan dengan jatuh temponya.
+- Pengaturan sewa yang sudah menagih bulan yang ditutup terkunci; owner harus membuka kembali bulan itu. Tahun buku baru melanjutkan sewa dari Januari dengan harga yang sama. Pemilik tempat yang dipakai di pengaturan sewa hanya bisa dinonaktifkan, tidak dihapus.
+- Cadangan Excel: tagihan sewa ditulis sebagai angka di sheet JURNAL (tidak ada rumusnya di v2).
+- Jangan mencatat sewa bulan yang sama secara manual; pembayaran sewa yang dicatat sebelum fitur ini tidak berubah.
 
 ## Alur kerja
 

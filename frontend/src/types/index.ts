@@ -37,6 +37,11 @@ export interface Settings {
   cashDiffThreshold: number;
   /** nota wajib untuk pengeluaran mulai nominal ini; 0 = tidak wajib */
   receiptRequiredFrom: number;
+  /** sewa otomatis: harga per tahun (0 = tidak aktif), bulan mulai (0 = tidak aktif), tanggal jatuh tempo, pemilik tempat */
+  rentAnnual: number;
+  rentStartMonth: number;
+  rentDueDay: number;
+  rentPartyId: number | null;
   opsPurchaseTolerancePct: number;
   opsSalesTolerancePct: number;
 }
@@ -186,6 +191,8 @@ export interface JournalPage {
   page: number;
   pageSize: number;
   receiptRequiredFrom: number;
+  /** tombol cepat "Bayar sewa"; null = sewa otomatis tidak aktif */
+  rent?: { monthly: number; partyId: number } | null;
   rows: (LedgerEntry & { missingReceipt: boolean; hasPhoto?: boolean })[];
 }
 

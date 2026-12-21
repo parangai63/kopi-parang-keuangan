@@ -10,6 +10,7 @@ import { expectsReceipt, hasReceipt, parseReceiptPhoto } from "../utils/receipt"
 import { assertDateOpen, getActiveSettings } from "./settingsService";
 import { computeLedger } from "./ledgerService";
 import { logAudit } from "./auditService";
+import { rentPerMonth } from "../engine/rent";
 
 export interface JournalFilters {
   q?: string;
@@ -39,6 +40,12 @@ export async function missingReceiptTest(limit: number, withPhoto?: Set<number>)
     return j.kind === "UMUM" && j.amount >= limit && !hasReceipt(j.receiptNo) && !(j.id && photos.has(j.id))
       && !!debit && !!credit && expectsReceipt(debit, credit);
   };
+}
+
+async function rentForQuickPay() {
+  const s = await getActiveSettings();
+  if (s.rentAnnual <= 0n || s.rentStartMonth < 1 || !s.rentPartyId) return null;
+  return { monthly: rentPerMonth(toNum0(s.rentAnnual)), partyId: s.rentPartyId };
 }
 
 /** Daftar jurnal = jurnal UMUM dari database + jurnal sistem yang dihitung ulang mesin. */
@@ -71,6 +78,8 @@ export async function listJournal(f: JournalFilters) {
     page,
     pageSize,
     receiptRequiredFrom,
+    // Untuk tombol cepat "Bayar sewa": nominal per bulan dan pemilik tempat.
+    rent: await rentForQuickPay(),
     rows: rows.slice((page - 1) * pageSize, page * pageSize).map((j) => ({ ...j, missingReceipt: isMissing(j), hasPhoto: !!j.id && withPhoto.has(j.id) })),
   };
 }

@@ -9,6 +9,7 @@ import { toNum, toNum0 } from "../utils/money";
 import { getActiveSettings, getFirstFiscalYear, getSettingsForYear, toEngineSettings } from "./settingsService";
 import { dailyInclude, toEngineDay } from "./dailyMapping";
 import { journalPairs } from "../utils/journalPairs";
+import { RENT_CREDIT, RENT_DEBIT } from "../engine/rent";
 
 /**
  * K10 (pelunasan Utang Usaha mengikuti asal tagihannya) hanya untuk jurnal yang dicatat sejak rilisnya, supaya
@@ -28,6 +29,17 @@ type Db = Prisma.TransactionClient | typeof prisma;
  * Volume per tahun kecil (±1.500 jurnal, 365 hari), jadi dihitung di memori
  * server; target spesifikasi "5.000 jurnal < 2 detik" tetap terpenuhi.
  */
+/** Sewa otomatis aktif bila harga, bulan mulai, pihak, dan kedua akunnya ada. Tagihan dibuat s.d. hari ini (WIB). */
+async function rentSettings(db: Db, s: Setting, accounts: { name: string; isActive: boolean }[]) {
+  if (s.rentAnnual <= 0n || s.rentStartMonth < 1 || !s.rentPartyId) return {};
+  if (![RENT_DEBIT, RENT_CREDIT].every((n) => accounts.some((a) => a.name === n))) return {};
+  const party = await db.party.findUnique({ where: { id: s.rentPartyId } });
+  if (!party) return {};
+  return {
+    rent: { annual: toNum0(s.rentAnnual), startMonth: s.rentStartMonth, dueDay: s.rentDueDay, party: party.name, through: todayJakarta() },
+  };
+}
+
 export async function loadEngineInput(db: Db = prisma, settingsArg?: Setting, closedMonthOverride?: number): Promise<EngineInput> {
   const s = settingsArg ?? (await getActiveSettings(db));
   const Y = s.fiscalYear;
@@ -55,7 +67,7 @@ export async function loadEngineInput(db: Db = prisma, settingsArg?: Setting, cl
   ]);
 
   return {
-    settings: { ...toEngineSettings(s, closedMonthOverride), firstYear },
+    settings: { ...toEngineSettings(s, closedMonthOverride), firstYear, ...(await rentSettings(db, s, accounts)) },
     accounts: accounts.map((a) => ({
       code: a.code,
       name: a.name,

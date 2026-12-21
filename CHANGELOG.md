@@ -1,5 +1,13 @@
 # Perubahan
 
+## 21 Desember 2026: sewa otomatis
+
+- Pengaturan baru **Sewa otomatis**: harga sewa per tahun, mulai bulan, tanggal jatuh tempo, pemilik tempat. Setiap tanggal 1
+  aplikasi mencatat Biaya Sewa Tempat (1/12 harga tahunan) sebagai utang ke pemilik tempat, jadi laba bulanan rata.
+- Tombol cepat **Bayar sewa** di Jurnal untuk melunasinya; tunggakan tampil di Utang & Piutang, pembayarannya di baris sewa Arus Kas.
+- Bulan yang sudah ditutup tidak berubah; tanpa pengaturan sewa tidak ada yang berubah. `engine` berubah (angka patokan tetap).
+- **Perlu migrasi** `20261222000000_rent_schedule` (menambah 4 kolom di `settings`, nilai awal = tidak aktif).
+
 ## 21 Desember 2026: foto nota
 
 - Form Jurnal punya isian **Foto nota** (bisa langsung dari kamera HP). Foto dikecilkan di browser lalu disimpan di database,

@@ -76,6 +76,10 @@ export function serializeSettings(s: Setting) {
     netMarginTarget: decToNum(s.netMarginTarget),
     cashDiffThreshold: toNum0(s.cashDiffThreshold),
     receiptRequiredFrom: toNum0(s.receiptRequiredFrom),
+    rentAnnual: toNum0(s.rentAnnual),
+    rentStartMonth: s.rentStartMonth,
+    rentDueDay: s.rentDueDay,
+    rentPartyId: s.rentPartyId,
     opsPurchaseTolerancePct: decToNum(s.opsPurchaseTolerancePct),
     opsSalesTolerancePct: decToNum(s.opsSalesTolerancePct),
   };

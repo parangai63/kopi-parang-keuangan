@@ -22,7 +22,10 @@ export function cutInput(input: EngineInput, asOf: string): EngineInput {
     Object.fromEntries(Object.entries(byMonth).filter(([k]) => Number(k) <= last)) as Record<number, T>;
   return {
     ...input,
-    settings: { ...input.settings, closedMonth: m },
+    settings: {
+      ...input.settings, closedMonth: m,
+      ...(input.settings.rent ? { rent: { ...input.settings.rent, through: input.settings.rent.through < asOf ? input.settings.rent.through : asOf } } : {}),
+    },
     daily: input.daily.filter((d) => d.date <= asOf),
     journal: input.journal.filter((j) => j.date <= asOf),
     assets: input.assets.filter((a) => a.acquiredOn <= asOf),

@@ -131,7 +131,7 @@ export default function JournalPage() {
       />
       {canEdit && form === null && accounts.data && (
         <div className="btns" role="group" aria-label="Transaksi cepat" style={{ margin: "0 0 14px" }}>
-          {(Object.keys(QUICK) as QuickKind[]).map((k) => (
+          {(Object.keys(QUICK) as QuickKind[]).filter((k) => k !== "sewa" || !!list.data?.rent).map((k) => (
             <button key={k} className={`btn sm ${quick === k ? "" : "ghost"}`} aria-pressed={quick === k} onClick={() => setQuick(quick === k ? null : k)}>
               {QUICK[k].label}
             </button>
@@ -142,6 +142,7 @@ export default function JournalPage() {
         <QuickEntry
           key={quick}
           kind={quick}
+          rent={list.data?.rent}
           accounts={accounts.data}
           parties={parties.data ?? []}
           onCancel={() => setQuick(null)}

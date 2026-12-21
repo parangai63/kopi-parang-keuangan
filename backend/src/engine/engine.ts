@@ -3,6 +3,7 @@
 // bagian "Logika perhitungan". Kalau mengubah file ini, WAJIB jalankan
 // `npm run check:patokan` (backend) sampai semua angka cocok.
 import { tracePayables } from "./payableSource";
+import { rentAccruals } from "./rent";
 import {
   AssetSchedule,
   BalanceSheet,
@@ -300,6 +301,14 @@ export function compute(input: EngineInput): EngineResult {
     push(ACC.COMPLIMENT, ACC.PIUTANG_CAFE, o.compliment, `Compliment bulan ${nm}`, "daily_sales", `${ym}:compliment`);
     push(ACC.PRIVE, ACC.PIUTANG_CAFE, o.ownerBill, `Bill owner bulan ${nm}`, "daily_sales", `${ym}:owner_bill`, "OTOMATIS", "Bill Owner");
     push(ACC.PENYUSUTAN, ACC.AKUM_PENYUSUTAN, depreciation(m), `Penyusutan peralatan bulan ${nm}`, "depreciation", ym);
+    for (const r of rentAccruals(settings).filter((x) => x.sourceRef === ym)) {
+      // Bertanggal 1 (bukan akhir bulan) supaya pembayaran kapan pun di bulan itu memotong tagihan ini.
+      seq++;
+      auto.push({
+        voucherNo: `AUTO-${ym}-${pad2(seq)}`, date: r.date, month: m, year: Y, debit: r.debit, credit: r.credit, amount: r.amount,
+        description: r.description, event: "", party: r.party, receiptNo: "", kind: "OTOMATIS", sourceType: "rent", sourceRef: ym,
+      });
+    }
     if (settings.accruePbjt && m <= BLN) {
       push(ACC.PAJAK_RESTORAN, ACC.UTANG_PBJT, Math.max(0, pbjt(m).underpaid), `Estimasi PBJT kurang bayar bulan ${nm}`, "pbjt", ym, "PENYESUAIAN");
     }

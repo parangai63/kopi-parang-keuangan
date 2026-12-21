@@ -59,7 +59,9 @@ export async function startNewYear(user: SessionUser) {
     const exists = await tx.setting.findUnique({ where: { fiscalYear: st.nextYear } });
     if (exists) throw locked(`Tahun buku ${st.nextYear} sudah ada. Muat ulang halaman.`);
     const { id: _id, fiscalYear: _fy, closedMonth: _cm, createdAt: _ca, updatedAt: _ua, updatedById: _ub, ...copy } = latest;
-    const created = await tx.setting.create({ data: { ...copy, fiscalYear: st.nextYear, closedMonth: 0, updatedById: user.id } });
+    // Sewa yang aktif berlanjut dari Januari tahun baru dengan harga yang sama (bisa diubah di Pengaturan).
+    const rentStartMonth = copy.rentAnnual > 0n && copy.rentStartMonth > 0 ? 1 : 0;
+    const created = await tx.setting.create({ data: { ...copy, rentStartMonth, fiscalYear: st.nextYear, closedMonth: 0, updatedById: user.id } });
     const notes = await tx.reportNote.findMany({ where: { fiscalYear: latest.fiscalYear }, orderBy: { sortOrder: "asc" } });
     if (notes.length) {
       await tx.reportNote.createMany({

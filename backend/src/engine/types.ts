@@ -22,6 +22,8 @@ export interface EngineSettings {
   cashDiffThreshold: number;
   opsPurchaseTolerancePct: number;
   opsSalesTolerancePct: number;
+  /** Sewa otomatis (engine/rent.ts). Kosong = tidak aktif. */
+  rent?: { annual: number; startMonth: number; dueDay: number; party: string; through: string };
 }
 
 export type { OpenPayable };

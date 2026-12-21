@@ -87,6 +87,14 @@ model Setting {
   cashDiffThreshold       BigInt   @default(50000) @map("cash_diff_threshold")
   /// Nota wajib untuk pengeluaran mulai nominal ini; 0 = tidak wajib.
   receiptRequiredFrom     BigInt   @default(0) @map("receipt_required_from")
+  /// Sewa otomatis (K5): harga per tahun, dibayar per bulan. 0 = tidak aktif.
+  rentAnnual              BigInt   @default(0) @map("rent_annual")
+  /// Bulan pertama sewa otomatis di tahun buku ini (1–12; 0 = tidak aktif).
+  rentStartMonth          Int      @default(0) @map("rent_start_month")
+  /// Tanggal jatuh tempo tiap bulan (1–31, dipotong ke akhir bulan).
+  rentDueDay              Int      @default(5) @map("rent_due_day")
+  /// Pemilik tempat (tabel parties).
+  rentPartyId             Int?     @map("rent_party_id")
   opsPurchaseTolerancePct Decimal  @default(0.05) @map("ops_purchase_tolerance_pct") @db.Decimal(6, 4)
   opsSalesTolerancePct    Decimal  @default(0.02) @map("ops_sales_tolerance_pct") @db.Decimal(6, 4)
   updatedById             Int?     @map("updated_by")

@@ -229,5 +229,19 @@ check("Retur mengurangi sisa tagihan", c1.openPayables.reduce((s, o) => s + o.am
 const c2 = cf([jr("2027-01-05", UU, "Kas Bank", 700, "Toko A")], { openPayables: [{ party: "Toko A", source: BB, amount: 700 }], settings: { ...small.settings, year: 2027, closedMonth: 12 } });
 check("Utang bahan tahun lalu dibayar Januari → bahan baku", c2.cashFlowLines.OP3[1], -700);
 
+console.log("\n== Skenario: sewa otomatis ==");
+const rentOn = (through: string) => ({ ...small.settings, closedMonth: 12, rent: { annual: 120_000_000, startMonth: 10, dueDay: 31, party: "Pemilik Tempat", through } });
+const payRent = [jr("2026-11-20", UU, "Kas Bank", 10_000_000, "Pemilik Tempat")];
+const c3 = cf(payRent, { settings: rentOn("2026-11-15") });
+check("Tagihan sewa s.d. hari ini saja (Okt, Nov)", c3.autoJournal.filter((j) => j.sourceType === "rent").length, 2);
+check("Biaya sewa = harga tahunan / 12, dua bulan", c3.closingBalance["Biaya Sewa Tempat"], 20_000_000);
+check("Pembayaran sewa masuk baris sewa (OP5)", c3.cashFlowLines.OP5[11], -10_000_000);
+const rentParties = partyBalancesAt({ ...small, settings: rentOn("2026-11-15"), journal: payRent }, [], "2026-12-31");
+const landlord = rentParties.find((r) => r.party === "Pemilik Tempat")!;
+check("Tunggakan sewa per pihak (Nov belum dibayar)", landlord.balance, 10_000_000);
+flag("Jatuh tempo dipotong ke akhir bulan (30 Nov)", landlord.items[0].dueDate === "2026-11-30");
+const c4 = cf([jr("2026-10-10", UU, "Kas Bank", 10_000_000, "Pemilik Tempat")], { settings: rentOn("2026-10-15") });
+check("Bayar sewa bulan pertama di tengah bulan → baris sewa", c4.cashFlowLines.OP5[10], -10_000_000);
+check("Tanpa pengaturan sewa: tidak ada tagihan", cf([]).autoJournal.filter((j) => j.sourceType === "rent").length, 0);
 console.log(fail ? `\n${fail} angka tidak cocok.` : "\nSemua angka cocok dengan Excel v2, dan skenario Parang-ops & tahun baru lolos.");
 process.exit(fail ? 1 : 0);
