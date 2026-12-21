@@ -17,9 +17,9 @@ Sistem Excel saat ini terdiri dari 18 sheet: 5 sheet input (Pengaturan, Omzet Ha
 - Rekap Omzet & KPI, Analisis Event, Rekonsiliasi Pajak (PBJT), Dashboard, dan daftar Review temuan
 - Tutup buku bulanan, hak akses per peran, riwayat perubahan, ekspor ke Excel/PDF
 
-**Di luar lingkup:** koneksi apa pun ke Majoo maupun ke Parang-ops (database, login, atau API bersama), stok per item, resep dan HPP per menu, absensi staf, penggajian, serta e-Faktur atau pelaporan pajak online.
+**Di luar lingkup:** koneksi apa pun ke Majoo, stok per item, resep dan HPP per menu, absensi staf, penggajian, serta e-Faktur atau pelaporan pajak online.
 
-**Aplikasi ini berdiri sendiri.** Kopi Parang punya dua aplikasi internal dengan tugas berbeda: Parang-ops mengurus barang dan operasional kedai, sedangkan aplikasi ini mengurus uang dan laporan keuangan. Keduanya tidak saling terhubung. Angka POS diambil dari laporan tutup kasir Majoo dan diinput manual. Tiga angka dari Parang-ops dipindahkan manual saat tutup buku, dengan aturan di bagian Batas dengan Parang-ops.
+**Aplikasi ini berdiri sendiri.** Kopi Parang punya dua aplikasi internal dengan tugas berbeda: Parang-ops mengurus barang dan operasional kedai, sedangkan aplikasi ini mengurus uang dan laporan keuangan. Keduanya boleh terhubung bila Keuangan membutuhkan data dari Parang-ops (keputusan 20 Des 2026). Angka POS diambil dari laporan tutup kasir Majoo dan diinput manual. Tiga angka dari Parang-ops diambil lewat tombol di Tutup Buku (atau diketik), dicek admin, lalu disimpan, dengan aturan di bagian Batas dengan Parang-ops. Sebaliknya, Parang-ops membaca pendapatan bersih dari sini untuk kartu Food Cost %.
 
 Acuan utama untuk tim: file Excel v2 tersebut. Jika ada perbedaan antara dokumen ini dan rumus di Excel, rumus Excel yang benar sampai disepakati lain.
 
@@ -27,16 +27,17 @@ Acuan tampilan: [prototipe yang bisa diklik](https://claude.ai/artifact/Frhygf7n
 
 ## Batas dengan Parang-ops
 
-Parang-ops mencatat **barang**, aplikasi ini mencatat **uang**. Tidak ada data yang mengalir otomatis di antara keduanya, jadi aturan di bawah ini mencegah data dobel atau saling bertentangan. Gambaran Parang-ops di sini berdasarkan versi Juli 2026 (v56); tim perlu mencocokkannya dengan versi terbaru.
+Parang-ops mencatat **barang**, aplikasi ini mencatat **uang**. Yang menyeberang hanya angka, lewat API baca-saja dengan kunci rahasia server-ke-server (lihat Integrasi dengan Parang-ops); aturan di bawah ini mencegah data dobel atau saling bertentangan. Gambaran Parang-ops di sini berdasarkan versi Juli 2026 (v56); tim perlu mencocokkannya dengan versi terbaru.
 
 ```mermaid
 flowchart LR
   M["Majoo (POS)"] -- "import Excel: Laporan Penjualan Produk" --> O["Parang-ops<br/>barang: stok, pembelian, resep, HPP per menu, staf"]
   M -- "laporan tutup kasir, diketik kasir tiap hari" --> K["Kopi Parang Keuangan<br/>uang: omzet, setoran, jurnal, aset, pajak, laporan"]
-  O -. "3 angka, manual saat tutup buku" .-> K
+  O -. "3 angka saat tutup buku (API, dicek admin)" .-> K
+  K -. "pendapatan bersih per tanggal (API), untuk Food Cost %" .-> O
 ```
 
-Majoo dibaca dua kali dari laporan berbeda, dan Parang-ops hanya menyerahkan tiga angka bulanan. Tidak ada garis yang berjalan otomatis.
+Majoo dibaca dua kali dari laporan berbeda. Parang-ops hanya menyerahkan tiga angka bulanan, dan angka itu baru masuk ke pembukuan setelah admin menyimpannya.
 
 ### Siapa mencatat apa
 
@@ -53,7 +54,7 @@ Majoo dibaca dua kali dari laporan berbeda, dan Parang-ops hanya menyerahkan tig
 | Beli peralatan (≥ Rp1 juta) | Tidak dicatat | Aset Tetap dan jurnal |
 | Sewa, tagihan, pajak, prive, utang, event | Tidak dicatat | Jurnal |
 
-### Tiga angka yang dipindahkan manual setiap tutup buku
+### Tiga angka dari Parang-ops setiap tutup buku
 
 | Angka | Diambil dari Parang-ops | Dipakai Keuangan untuk | Status |
 | --- | --- | --- | --- |
@@ -61,12 +62,24 @@ Majoo dibaca dua kali dari laporan berbeda, dan Parang-ops hanya menyerahkan tig
 | Total pembelian bulan itu | Jumlah nilai Stock Purchase bertanggal di bulan itu | Dibandingkan dengan jurnal Biaya Bahan Baku + Biaya Penyajian; menangkap nota yang hanya dicatat di satu aplikasi | Wajib |
 | Total penjualan Majoo | Jumlah penjualan hasil import bulan itu | Dibandingkan dengan omzet tercatat di Omzet Harian | Opsional |
 
+### Integrasi dengan Parang-ops
+
+Dua endpoint baca-saja, masing-masing dengan kunci rahasia sendiri di header `X-Integration-Key` (minimal 32 karakter). Tanpa kunci, integrasi mati dan aplikasi tetap jalan seperti sebelumnya.
+
+| Arah | Endpoint | Isi | Variabel |
+| --- | --- | --- | --- |
+| Keuangan → Parang-ops | `GET /api/integration/monthly-summary?month=YYYY-MM` (di Parang-ops) | Nilai stok akhir bulan, total pembelian, penjualan Majoo (hanya bila impornya mencakup semua hari), peringatan stok | Keuangan: `KPK_PARANG_OPS_URL`, `KPK_PARANG_OPS_KEY` = `INTEGRATION_KEY` Parang-ops |
+| Parang-ops → Keuangan | `GET /api/integration/revenue?from=YYYY-MM-DD&to=YYYY-MM-DD` (di sini, maks. 92 hari) | Pendapatan bersih = omzet bersih Omzet Harian dikurangi PBJT (rumus Logika 9), hari buka, hari belum OK, batas food cost, tanggal tutup buku terakhir | Keuangan: `KPK_INTEGRATION_KEY`; Parang-ops: `KEUANGAN_API_URL`, `KEUANGAN_INTEGRATION_KEY` |
+
+- Tombol **Ambil dari Parang-ops** di Tutup Buku hanya mengisi form. Admin mengecek, boleh mengoreksi, lalu menyimpan (tercatat di audit log). Nilai stok hanya diisi bila Parang-ops benar-benar menyimpan nilai akhir bulan itu.
+- Food Cost % di Parang-ops = HPP aktual (antara dua stok opname) ÷ pendapatan bersih Keuangan untuk tanggal yang sama. Pendapatan non-kafe dan merchandise tidak ikut. Angka Keuangan hanya dibaca, tidak disimpan di Parang-ops.
+
 ### Aturan agar tidak bertabrakan
 
 - **Satu nota, dua catatan.** Nota belanja barang Stock List dicatat di Parang-ops (barang) dan di Keuangan (uang). Nomor nota ditulis di kedua aplikasi agar mudah dicocokkan.
-- **Ejaan nama sama persis.** Nama karyawan dan supplier di tabel Pihak memakai ejaan yang sama dengan master Staff dan Suppliers di Parang-ops. Tidak ada ID bersama; yang disamakan hanya nama.
+- **Ejaan nama sama persis.** Nama karyawan dan supplier di tabel Pihak memakai ejaan yang sama dengan master Staff dan Suppliers di Parang-ops. Yang disamakan nama; ID bersama boleh ditambahkan bila ada koneksi data.
 - **Majoo dibaca dari dua laporan berbeda.** Parang-ops dari laporan penjualan produk, Keuangan dari laporan tutup kasir. Selisih kecil wajar (diskon, void, pembulatan); di atas toleransi harus dicek.
-- **Terpisah secara teknis.** Repository, database (misalnya `kopiparang_keuangan`), subdomain, nama cookie sesi, variabel environment, dan jadwal backup masing-masing sendiri. Jika memakai server PostgreSQL yang sama, buat database dan user database terpisah; user Keuangan tidak boleh punya akses ke database Parang-ops, dan sebaliknya.
+- **Terpisah secara teknis.** Repository, database (misalnya `kopiparang_keuangan`), subdomain, nama cookie sesi, variabel environment, dan jadwal backup masing-masing sendiri. Jika memakai server PostgreSQL yang sama, buat database dan user database terpisah. Keuangan boleh mengambil data dari Parang-ops (API, import, atau akses baca) bila dibutuhkan.
 - **Akun terpisah.** Username dan password di aplikasi ini dikelola sendiri dan tidak disinkronkan dengan akun Parang-ops.
 - **Satu sumber per angka.** Nilai stok hanya dihitung di Parang-ops; laba, kas, dan utang hanya dihitung di Keuangan. Jangan menambah laporan keuangan di Parang-ops atau modul stok di Keuangan.
 
@@ -105,9 +118,9 @@ Ada 8 modul input dan 12 modul laporan. Hampir setiap modul punya padanan sheet 
 | Modul | Sheet acuan | Fitur utama |
 | --- | --- | --- |
 | Omzet Harian | OMZET HARIAN | Satu baris per tanggal. Input angka laporan tutup kasir Majoo (tunai, EDC/QRIS), setoran tunai shift 1 dan 2, settlement EDC, compliment, bill owner, produk terjual, jumlah transaksi. Bon karyawan diisi per orang (pilih nama dari Pihak, isi nominal). Status per hari dihitung otomatis. Tampilan kalender bulanan dengan warna status. Mulai Desember 2026 setiap tanggal diisi per shift: shift 1 dan shift 2 punya angka, bon, selisih, omzet bersih, dan status sendiri, ditampilkan berdampingan dengan total hari (Logika 1). |
-| Jurnal | JURNAL | Form satu transaksi: tanggal, akun debet, akun kredit (dropdown dari daftar akun), nominal, keterangan, nomor nota, tag event, pihak. Nomor bukti otomatis (JU-0001 dst). Tombol cepat Pindah kas, Prive, Setoran modal, dan Bayar gaji: pengguna memilih kasnya, akun debet/kredit diisi aplikasi; gaji yang dipotong bon disimpan sekaligus sebagai dua jurnal (Beban Gaji / Kas dan Beban Gaji / Piutang Lainnya). Filter per bulan, akun, event, jenis, dan pengeluaran yang belum ada notanya (Logika 17). Lampiran foto nota (opsional, fase 4). |
+| Jurnal | JURNAL | Form satu transaksi: tanggal, akun debet, akun kredit (dropdown dari daftar akun), nominal, keterangan, nomor nota, tag event, pihak. Satu sisi boleh dipecah lewat baris tambahan (mis. gaji dibayar sebagian dari kas dan sebagian memotong bon, atau belanja setengah tunai setengah utang): akun utama di sisi itu mendapat sisanya. Nomor bukti otomatis (JU-0001 dst). Tombol cepat Pindah kas, Prive, Setoran modal, dan Bayar gaji: pengguna memilih kasnya, akun debet/kredit diisi aplikasi; gaji yang dipotong bon disimpan sekaligus sebagai dua jurnal (Beban Gaji / Kas dan Beban Gaji / Piutang Lainnya). Filter per bulan, akun, event, jenis, dan pengeluaran yang belum ada notanya (Logika 17). Foto nota (opsional, bisa langsung dari kamera HP); di daftar ditandai ikon kamera dan dibuka saat diklik. |
 | Cocokkan Saldo | (baru) | Per akun kas dan tanggal: saldo menurut aplikasi, saldo sebenarnya (mutasi bank atau hitung fisik), selisih, dan penjelasannya. Riwayat bisa diekspor. |
-| Aset Tetap | ASET TETAP | Nama aset, tanggal perolehan, harga, masa manfaat (tahun). Jadwal penyusutan per bulan dan nilai buku tampil otomatis. |
+| Aset Tetap | ASET TETAP | Nama aset, tanggal perolehan, harga, masa manfaat (tahun), dibayar dari (kas/bank, utang, atau "sudah dicatat di Jurnal"), pihak, no. nota, jatuh tempo. Jadwal penyusutan per bulan dan nilai buku tampil otomatis. |
 | Pihak | (baru) | Daftar karyawan dan supplier. Ejaan nama harus sama dengan master Staff dan Suppliers di Parang-ops. Dipakai untuk bon karyawan, utang/piutang, dan pihak di jurnal. Pinjaman bisa diisi cicilan pokok per bulan. |
 | Daftar Akun | AKUN | Kode, nama, kelompok, pos laporan, saldo normal, kategori arus kas, baris arus kas, saldo awal, rincian saldo awal per pihak. |
 | Pengaturan | PENGATURAN | Nama usaha, tahun buku, bulan tutup buku, tarif PBJT, harga termasuk pajak (ya/tidak), akui estimasi PBJT kurang bayar (ya/tidak), target omzet, batas rasio biaya, batas selisih tunai, batas nota wajib, nama penyusun dan penyetuju laporan, toleransi cek Parang-ops. |
@@ -137,13 +150,14 @@ Semua nominal disimpan sebagai bilangan bulat Rupiah (`BIGINT`), bukan desimal a
 
 | Tabel | Kolom penting | Catatan |
 | --- | --- | --- |
-| `settings` | business\_name, fiscal\_year, closed\_month (1–12), pbjt\_rate, price\_includes\_tax (bool), accrue\_pbjt (bool), revenue\_target, food\_cost\_limit, payroll\_limit, occupancy\_limit, prime\_cost\_limit, net\_margin\_target, cash\_diff\_threshold (default 50.000), receipt\_required\_from (default 0 = nota tidak wajib), prepared\_by, approved\_by, ops\_purchase\_tolerance\_pct (default 5%), ops\_sales\_tolerance\_pct (default 2%) | Satu baris per tahun buku. |
+| `settings` | business\_name, fiscal\_year, closed\_month (1–12), pbjt\_rate, price\_includes\_tax (bool), accrue\_pbjt (bool), revenue\_target, food\_cost\_limit, payroll\_limit, occupancy\_limit, prime\_cost\_limit, net\_margin\_target, cash\_diff\_threshold (default 50.000), receipt\_required\_from (default 0 = nota tidak wajib), prepared\_by, approved\_by, rent\_annual, rent\_start\_month (0 = tidak aktif), rent\_due\_day (default 5), rent\_party\_id (Logika 19), ops\_purchase\_tolerance\_pct (default 5%), ops\_sales\_tolerance\_pct (default 2%) | Satu baris per tahun buku. |
 | `accounts` | code (unik), name (unik), group (ASET, LIABILITAS, EKUITAS, PENDAPATAN, BEBAN), report\_line, normal\_side (D/K), cash\_category (KAS, OPERASI, INVESTASI, PENDANAAN, NONKAS), cash\_flow\_line (OP1–OP7, IN1, FN1–FN3), opening\_balance, description, is\_active | Data awal: 35 akun dari sheet AKUN (lihat Lampiran). Akun yang sudah dipakai tidak boleh dihapus, hanya dinonaktifkan. |
 | `opening_balance_details` | account\_id, party\_id, amount | Rincian saldo awal piutang dan utang per pihak. |
 | `parties` | name (unik), type (karyawan, supplier, pemberi pinjaman, owner, lainnya), is\_active, monthly\_installment (boleh kosong) | Pengganti kolom "Sub Akun / Pihak" yang sekarang diketik bebas. Ejaan nama sama dengan master Parang-ops; tidak ada ID atau tabel bersama. |
 | `events` | name, start\_date, notes | Pengganti kolom "Tag Event" yang sekarang diketik bebas. |
 | `journal_entries` | voucher\_no (unik, JU-0001), date, description, receipt\_no, kind (UMUM, OTOMATIS, PENYESUAIAN), due\_date (jatuh tempo, boleh kosong), event\_id, party\_id, source\_type, source\_ref | `receipt_no` = nomor nota, untuk dicocokkan dengan Stock Purchase di Parang-ops. `source_*` diisi untuk jurnal otomatis, misalnya `daily_sales:2026-01`, `depreciation:2026-01`, `inventory:2026-10`. |
-| `journal_lines` | entry\_id, account\_id, debit, credit | Simpan sebagai baris debet/kredit agar bisa menampung transaksi majemuk nanti. Form tetap sederhana (1 debet, 1 kredit), jadi tiap transaksi = 2 baris. Validasi: total debet = total kredit per entri. |
+| `journal_lines` | entry\_id, account\_id, debit, credit | Simpan sebagai baris debet/kredit agar bisa menampung transaksi majemuk nanti. Satu sisi tepat satu baris, sisi lain 1–9 baris (akun berbeda). Validasi: total debet = total kredit per entri. Mesin hitung dan cadangan Excel memakai pasangan debet–kredit: entri dipecah per baris di sisi yang banyak, dengan nomor bukti yang sama (`utils/journalPairs.ts`). Nota wajib dan jatuh tempo dinilai dari nominal total dan semua pasangannya. |
+| `journal_receipts` | entry\_id (PK, FK journal\_entries, cascade), image, updated\_by, updated\_at | Foto nota, satu per jurnal UMUM: JPEG yang dikecilkan di browser (sisi terpanjang 1400 px, kualitas 0,75; sama dengan Parang-ops), disimpan sebagai data URL, paling besar ±3 MB. Tabel sendiri supaya daftar jurnal tidak memuat gambar. Audit mencatat ukurannya saja. Tidak ikut cadangan Excel. |
 | `daily_sales` | date (unik), cash\_pos, edc\_pos, cash\_shift1, cash\_shift2, edc\_settled, compliment, owner\_bill, items\_sold, transactions, verified\_by, verified\_at | Angka POS dari laporan tutup kasir Majoo. Kolom turunan (total, selisih, omzet bersih, status) dihitung, tidak disimpan. Kosong (NULL) berbeda artinya dengan 0: kosong = belum direalisasi. |
 | `daily_sale_shifts` | daily\_sale\_id, shift (1/2), cash\_pos, edc\_pos, cash\_deposit, edc\_settled, compliment, owner\_bill, items\_sold, transactions | Angka per shift (tutup kasir Majoo per shift). Tanggal yang punya baris di sini adalah tanggal **per shift**: kolom angka di `daily_sales` kosong dan tidak dipakai. Tanggal tanpa baris di sini adalah tanggal **gabungan** (data lama Excel, satu angka per hari). |
 | `daily_staff_bons` | date, shift, party\_id, amount | Bon karyawan per orang per hari per shift (shift 0 = tanggal gabungan). Jumlahnya per tanggal = `staff_bon` di rumus omzet harian. |
@@ -244,10 +258,8 @@ Akun pendapatan dibaca sebagai −mutasi, akun beban sebagai +mutasi.
 - Ambil setiap jurnal yang **tepat satu** sisinya akun berkategori KAS (Kas Tunai, Kas Bank, Kas Warung). Jurnal kas-ke-kas (pindah dana) dan jurnal tanpa kas diabaikan.
 - Akun lawan = sisi yang bukan kas. Efek kas = +nominal jika kas di sisi debet, −nominal jika kas di sisi kredit.
 - Kelompokkan efek kas menurut `cash_flow_line` akun lawan: OP1 penerimaan dari pelanggan, OP2 lain-lain bersih, OP3 bahan baku & penyajian, OP4 gaji, OP5 sewa, OP6 beban operasional lain, OP7 PBJT, IN1 pembelian peralatan, FN1 prive, FN2 setoran modal, FN3 utang.
-- Pengecualian, supaya barisnya sesuai isi pembayaran (total kas tidak berubah):
-  - Bayar **Utang Usaha Lancar**: ikut akun yang dulu dibeli secara kredit, dipotong dari pembelian paling lama per pihak (aturan yang sama dengan menu Utang & Piutang). Bila tidak ada pembelian kredit di tahun itu (utang dari saldo awal), masuk OP3. Alat yang dibeli kredit masuk IN1.
-  - Bayar **Beban Dibayar di Muka**: ikut akun beban tempat saldo itu dibebankan (amortisasi), mis. sewa masuk OP5. Bila amortisasinya belum dicatat, tetap di baris akunnya (OP6).
-  - Sheet ARUS KAS di cadangan Excel v2 tetap memakai rumus lama, jadi rincian barisnya bisa berbeda dari web.
+- Pelunasan Utang Usaha Lancar mengikuti baris arus kas asal tagihannya (akun yang didebet saat utang dicatat): utang bahan → OP3, utang gaji → OP4, utang alat → IN1. Dicocokkan per pihak, tagihan paling lama dulu. Yang asalnya tidak diketahui (saldo awal, pihak tidak dipilih, bayar di muka) tetap di OP6. Utang yang belum lunas di akhir tahun membawa asalnya ke tahun berikutnya. Total arus kas tidak berubah; sheet ARUS KAS di cadangan Excel tetap memakai rumus v2 (semua pelunasan di OP6). Hanya berlaku untuk jurnal yang dicatat sejak 20 Des 2026; pelunasan yang dicatat sebelumnya tetap di baris akun utangnya (OP6), supaya laporan yang sudah ada tidak bergeser.
+- Bayar **Beban Dibayar di Muka** (langsung, atau lewat utang yang kemudian dilunasi): ikut akun beban tempat saldo itu dibebankan (amortisasi), mis. sewa masuk OP5. Bila amortisasinya belum dicatat, tetap di OP6. Batas tanggal rilisnya sama dengan pelunasan utang di atas.
 - Kas awal Januari = Σ saldo awal akun KAS; kas awal bulan berikutnya = kas akhir bulan sebelumnya; kas akhir = kas awal + kenaikan bersih.
 - Cek: kas akhir harus sama dengan Σ saldo akhir akun KAS.
 
@@ -263,6 +275,7 @@ Akun pendapatan dibaca sebagai −mutasi, akun beban sebagai +mutasi.
 - Penyusutan per bulan = round(harga perolehan ÷ (masa manfaat × 12)).
 - Dibebankan di bulan m jika m ≤ closed\_month dan mulai susut ≤ tanggal 1 bulan m < mulai susut + masa manfaat × 12 bulan.
 - Akumulasi s.d. tutup buku = akumulasi awal tahun + Σ penyusutan; nilai buku = harga perolehan − akumulasi.
+- Pembelian aset baru: bila "Dibayar dari" diisi, form aset membuat jurnal umum Dr Peralatan / Cr akun pembayaran sebesar harga perolehan pada tanggal perolehan (keterangan "Pembelian aset: nama", `source_type` = `fixed_asset`, `source_ref` = id aset). Aturan jurnal biasa berlaku (bulan terbuka, nota wajib, jatuh tempo bila utang). Jurnal ini ikut berubah saat asetnya diubah dan ikut dibatalkan saat asetnya dibatalkan; dari menu Jurnal tidak bisa diubah atau dibatalkan. Pilihan "Sudah dicatat di Jurnal" untuk pembelian yang dijurnal sendiri.
 - Alat lama (diperoleh sebelum tahun buku pertama) dicatat di Aset Tetap dengan tanggal dan harga beli aslinya, tanpa jurnal. Akumulasi awal tahun = penyusutan per bulan × jumlah bulan sebelum 1 Januari (paling banyak masa manfaat). Saldo awal Peralatan dan Akumulasi Penyusutan diisi otomatis dari daftar ini. Hanya bisa ditambah, diubah, atau dibatalkan di tahun buku pertama selama belum ada bulan yang ditutup; saldo awal yang diketik manual tidak ditimpa.
 - Cek: total harga perolehan = saldo akun Peralatan, total akumulasi = saldo akun Akumulasi Penyusutan.
 
@@ -333,10 +346,10 @@ Akun pendapatan dibaca sebagai −mutasi, akun beban sebagai +mutasi.
 
 ### 17. Nota wajib
 
-- Owner mengisi batas nominal di Pengaturan (`receipt_required_from`; 0 = tidak wajib). Jurnal UMUM yang disimpan atau diubah dengan nominal ≥ batas ditolak bila nomor notanya kosong.
+- Owner mengisi batas nominal di Pengaturan (`receipt_required_from`; 0 = tidak wajib). Jurnal UMUM yang disimpan atau diubah dengan nominal ≥ batas ditolak bila nomor nota dan foto nota sama-sama kosong.
 - Berlaku untuk akun debet beban dan pembelian barang (Inventori, Perlengkapan, Beban Dibayar di Muka, Peralatan), bila akun kreditnya kas atau utang. Tidak berlaku untuk gaji, prive, pindah kas, piutang, dan pelunasan utang.
 - Bila memang tidak ada nota, tulis "tanpa nota" beserta alasannya; tanda seperti "-" atau "tanpa nota" saja ditolak.
-- Jurnal lama tidak diubah. Filter "Belum ada nota" di Jurnal menampilkan pengeluaran yang notanya kosong (batas 0 = semua nominal), dan Tutup Buku mengingatkan jumlahnya tanpa menghalangi.
+- Jurnal lama tidak diubah. Filter "Belum ada nota" di Jurnal menampilkan pengeluaran yang nomor nota dan foto notanya kosong (batas 0 = semua nominal), dan Tutup Buku mengingatkan jumlahnya tanpa menghalangi.
 
 ### 18. Utang & piutang per pihak
 
@@ -346,6 +359,17 @@ Akun pendapatan dibaca sebagai −mutasi, akun beban sebagai +mutasi.
 - Jatuh tempo boleh diisi di jurnal yang menambah utang/piutang, tidak boleh sebelum tanggal transaksi.
 - Transaksi tanpa pihak dan saldo awal yang belum dirinci ditampilkan sebagai "Pihak belum dipilih".
 - Di tahun buku berikutnya, tagihan yang belum lunas terbawa beserta pihak dan jatuh temponya. Halaman ini hanya membaca, tidak membuat jurnal.
+
+### 19. Sewa otomatis
+
+Keputusan owner (21 Des 2026): harga sewa disepakati per tahun, dibayar per bulan, jadi setiap bulan sewa menjadi utang ke pemilik tempat.
+
+- Owner mengisi di Pengaturan: harga sewa per tahun, bulan mulai (harus sesudah bulan tutup buku), tanggal jatuh tempo tiap bulan, dan pemilik tempat (pihak). Harga 0 atau bulan mulai 0 = tidak aktif.
+- Mesin membuat jurnal OTOMATIS Dr Biaya Sewa Tempat / Cr Utang Usaha Lancar sebesar harga tahunan ÷ 12 (dibulatkan ke rupiah) pada tanggal 1 setiap bulan mulai bulan itu, atas nama pemilik tempat, dengan jatuh tempo tanggal yang diatur (dipotong ke akhir bulan). Hanya bulan yang tanggal 1-nya sudah lewat (WIB; laporan sementara: s.d. tanggal laporan). Kode: `engine/rent.ts`.
+- Pembayaran lewat tombol cepat "Bayar sewa" di Jurnal: Dr Utang Usaha Lancar / Cr kas, pihak pemilik tempat, nominal bawaan sewa per bulan. Di Arus Kas masuk baris sewa (Logika 6), di Utang & Piutang tunggakannya tampil per bulan dengan jatuh temponya.
+- Pengaturan sewa yang sudah menagih bulan yang ditutup terkunci; owner harus membuka kembali bulan itu. Tahun buku baru melanjutkan sewa dari Januari dengan harga yang sama. Pemilik tempat yang dipakai di pengaturan sewa hanya bisa dinonaktifkan, tidak dihapus.
+- Cadangan Excel: tagihan sewa ditulis sebagai angka di sheet JURNAL (tidak ada rumusnya di v2).
+- Jangan mencatat sewa bulan yang sama secara manual; pembayaran sewa yang dicatat sebelum fitur ini tidak berubah.
 
 ## Alur kerja
 
@@ -452,7 +476,7 @@ Kerjakan dalam 4 fase. Fase 1 dan 2 sudah cukup untuk menggantikan Excel; fase 3
    - Selesai jika: semua angka patokan di bagian Migrasi cocok sampai rupiah, lalu Excel dan web berjalan paralel selama satu bulan tanpa selisih.
 3. **Fase 3: Analisis & ekspor.** Dashboard dengan grafik, Rekap Omzet, Analisis Event, Pajak (PBJT), CALK, ekspor Excel/PDF.
    - Selesai jika: owner bisa melihat dashboard dari HP dan mengunduh paket laporan bulanan dalam satu PDF.
-4. **Fase 4: Pengembangan lanjutan (opsional).** Lampiran foto nota, notifikasi (misalnya "setoran kemarin belum diisi"), anggaran per event, laporan pembanding antarbulan. Integrasi dengan Majoo atau Parang-ops **tidak** direncanakan; jika kelak dibutuhkan, dibahas sebagai proyek tersendiri.
+4. **Fase 4: Pengembangan lanjutan (opsional).** Notifikasi (misalnya "setoran kemarin belum diisi"), anggaran per event, laporan pembanding antarbulan. Integrasi dengan Majoo atau Parang-ops **tidak** direncanakan; jika kelak dibutuhkan, dibahas sebagai proyek tersendiri.
 
 Pertanyaan terbuka yang perlu diputuskan owner sebelum fase 2:
 

@@ -8,20 +8,26 @@ mematuhi aturan di file ini.
 Sumber kebenaran: `docs/SPESIFIKASI.md`. Jika kode dan spesifikasi berbeda, ikuti spesifikasi (atau tanyakan
 ke owner), lalu perbarui yang salah. Jika spesifikasi berbeda dengan rumus Excel v2, rumus Excel yang benar.
 
-## 1. Berdiri sendiri: batas tegas dengan Parang-ops
+## 1. Pembagian tugas dengan Parang-ops
 
 Parang-ops mencatat **barang** (stok, pembelian, repack, prep, resep, HPP per menu, absensi). Aplikasi ini
-mencatat **uang**. Keduanya **tidak boleh saling terhubung**.
+mencatat **uang**.
 
-* **DILARANG**: API call ke Parang-ops atau Majoo, import file Majoo, tabel/database bersama, SSO,
-  sinkronisasi akun, atau ID bersama.
+* **BOLEH** terhubung ke Parang-ops bila datanya dibutuhkan (keputusan 20 Des 2026): API, import, atau akses
+  baca ke datanya. Database, akun, dan sesi tiap aplikasi tetap milik sendiri.
+* **DILARANG**: API call ke Majoo atau import file Majoo.
 * **DILARANG** menambah modul stok, resep, HPP per menu, atau absensi di sini. Sebaliknya, laba, kas, dan
   utang **hanya** dihitung di sini.
-* Satu-satunya jembatan: **3 angka bulanan yang diketik manual** di wizard Tutup Buku
-  (`ops_monthly_figures`): nilai stok akhir (wajib), total pembelian (wajib), total penjualan Majoo (opsional).
+* Jembatan yang sudah ada: **3 angka bulanan** di wizard Tutup Buku (`ops_monthly_figures`): nilai stok akhir (wajib),
+  total pembelian (wajib), total penjualan Majoo (opsional). Tombol **Ambil dari Parang-ops** hanya mengisi form; admin
+  mengecek lalu menyimpan, jadi angka Parang-ops tidak pernah masuk pembukuan tanpa disimpan orang.
+* Arah sebaliknya: Parang-ops membaca pendapatan bersih per rentang tanggal (`GET /api/integration/revenue`) untuk kartu
+  Food Cost %. Baca saja; tidak ada data Parang-ops yang menulis ke sini.
+* Kedua endpoint memakai kunci rahasia server-ke-server di header `X-Integration-Key` (`KPK_INTEGRATION_KEY`,
+  `KPK_PARANG_OPS_KEY`), bukan login. Tanpa kunci, integrasi mati.
 * Angka POS diambil dari **laporan tutup kasir Majoo** dan diketik kasir setiap hari.
 * Nama karyawan & supplier di tabel `parties` berejaan **sama persis** dengan master Staff/Suppliers
-  Parang-ops, tapi tanpa ID bersama.
+  Parang-ops.
 * Terpisah teknis: database, user database, subdomain, nama cookie sesi (`kpk_session`), variabel
   environment (`KPK_*`), port dev (API 4100, UI 5174), dan backup sendiri.
 

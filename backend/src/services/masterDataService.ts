@@ -20,7 +20,7 @@ const PARTY_TYPES = Object.values(PartyType) as string[];
 export async function listAccounts() {
   const s = await getActiveSettings();
   const firstYear = await getFirstFiscalYear();
-  const carried = s.fiscalYear > firstYear ? await openingFromPreviousYear(prisma, s.fiscalYear) : null;
+  const carried = s.fiscalYear > firstYear ? (await openingFromPreviousYear(prisma, s.fiscalYear)).balances : null;
   const rows = await prisma.account.findMany({
     orderBy: { code: "asc" },
     include: { _count: { select: { journalLines: true } } },
@@ -267,7 +267,9 @@ export async function removeParty(user: SessionUser, id: number): Promise<Remove
   });
   if (!before) throw notFound("Pihak tidak ditemukan.");
   const { _count, ...row } = before;
-  if (_count.journalEntries + _count.staffBons + _count.openingBalanceDetails > 0) {
+  // Pemilik tempat di pengaturan sewa otomatis juga dihitung dipakai: tagihan sewanya atas nama pihak ini.
+  const rentUse = await prisma.setting.count({ where: { rentPartyId: id } });
+  if (_count.journalEntries + _count.staffBons + _count.openingBalanceDetails + rentUse > 0) {
     const after = await prisma.party.update({ where: { id }, data: { isActive: false } });
     await logAudit(prisma, { userId: user.id, tableName: "parties", recordId: id, action: "UPDATE", before: row, after });
     return { id, removed: "deactivated", message: `"${row.name}" sudah dipakai, jadi dinonaktifkan (tidak muncul lagi di pilihan). Riwayatnya tetap ada.` };

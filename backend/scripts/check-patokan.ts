@@ -209,29 +209,31 @@ flag("Tahun berikutnya: sisa dan jatuh tempo per pihak terbawa", JSON.stringify(
 
 console.log("\n== Skenario: baris arus kas mengikuti isi utang & sewa di muka ==");
 const DM = "Beban Dibayar di Muka";
-const cf = (journal: ReturnType<typeof jr>[], closedMonth = 12) =>
+const cfPrepaid = (journal: ReturnType<typeof jr>[], closedMonth = 12) =>
   compute({ ...pb, settings: { ...pb.settings, closedMonth }, daily: [], assets: [], taxFilings: {}, ops: {}, accounts: small.accounts, journal });
-const lineOf = (r: ReturnType<typeof cf>, l: string, m: number) => r.cashFlowLines[l][m];
-const C1 = cf([
+const lineOf = (r: ReturnType<typeof cfPrepaid>, l: string, m: number) => r.cashFlowLines[l][m];
+const C1 = cfPrepaid([
   jr("2026-02-01", "Biaya Bahan Baku", UU, 1000, "Toko A"), jr("2026-02-02", "Peralatan", UU, 600, "Toko A"),
   jr("2026-03-01", UU, "Kas Bank", 1000, "Toko A"), jr("2026-04-01", UU, "Kas Bank", 600, "Toko A"),
   jr("2026-05-01", UU, "Kas Bank", 300, "Toko B"),
 ]);
 check("Bayar utang bahan (paling lama) → bahan baku", lineOf(C1, "OP3", 3), -1000);
 check("Bayar utang alat → pembelian peralatan", lineOf(C1, "IN1", 4), -600);
-check("Bayar utang saldo awal → bahan baku", lineOf(C1, "OP3", 5), -300);
-const C2 = cf([
+check("Bayar utang tanpa tagihan → beban lainnya", lineOf(C1, "OP6", 5), -300);
+const C2 = cfPrepaid([
   jr("2026-01-02", DM, "Kas Bank", 1000, ""), jr("2026-01-31", "Biaya Sewa Tempat", DM, 200, ""),
   jr("2026-02-01", DM, UU, 900, "Pemilik ruko"), jr("2026-02-28", "Biaya Sewa Tempat", DM, 200, ""),
   jr("2026-03-01", UU, "Kas Bank", 900, "Pemilik ruko"),
 ]);
 check("Sewa di muka → sewa", lineOf(C2, "OP5", 1), -1000);
 check("Sewa di muka yang diutang, saat dibayar → sewa", lineOf(C2, "OP5", 3), -900);
-const C3 = cf([jr("2026-01-02", DM, "Kas Bank", 1000, ""), jr("2026-01-31", "Biaya Sewa Tempat", DM, 100, ""), jr("2026-01-31", "Biaya Tagihan Bulanan", DM, 200, "")]);
+const C3 = cfPrepaid([jr("2026-01-02", DM, "Kas Bank", 1000, ""), jr("2026-01-31", "Biaya Sewa Tempat", DM, 100, ""), jr("2026-01-31", "Biaya Tagihan Bulanan", DM, 200, "")]);
 check("Isi campuran dibagi, jumlah tetap persis", lineOf(C3, "OP5", 1) + lineOf(C3, "OP6", 1), -1000);
 check("Isi campuran: bagian sewa", lineOf(C3, "OP5", 1), -333);
-check("Belum ada amortisasi → baris akunnya", lineOf(cf([jr("2026-01-02", DM, "Kas Bank", 1000, "")]), "OP6", 1), -1000);
-for (const r of [C1, C2, C3]) check("Kas akhir arus kas = saldo kas", r.cashFlow[12].closing, r.cashLedgerTotal);
+check("Belum ada amortisasi → baris akunnya", lineOf(cfPrepaid([jr("2026-01-02", DM, "Kas Bank", 1000, "")]), "OP6", 1), -1000);
+const C4 = cfPrepaid([{ ...jr("2026-01-02", DM, "Kas Bank", 1000, ""), legacyCashFlow: true }, jr("2026-01-31", "Biaya Sewa Tempat", DM, 200, "")]);
+check("Sewa di muka yang dicatat sebelum rilis: baris lama tidak bergeser", lineOf(C4, "OP6", 1), -1000);
+for (const r of [C1, C2, C3, C4]) check("Kas akhir arus kas = saldo kas", r.cashFlow[12].closing, r.cashLedgerTotal);
 
 console.log("\n== Skenario: utang & piutang dibagi 12 bulan di Neraca ==");
 const JP = "Utang Usaha Jangka Panjang", PL = "Piutang Lainnya", UL = "Utang Lainnya";
@@ -259,5 +261,41 @@ flag("Total aset, liabilitas, dan ekuitas tidak berubah", (["totalAssets", "tota
   && M1.b.currentAssets + M1.b.nonCurrentAssets === M1.raw.totalAssets && M1.b.currentLiabilities + M1.b.longTermPayables === M1.raw.totalLiabilities);
 check("Cicilan lebih besar dari sisa: semuanya jangka pendek", mat({ Bank: 10000 }).b.longTermDue, 65000);
 
+console.log("\n== Skenario: pelunasan Utang Usaha di arus kas ==");
+// Data Excel: Utang Usaha berisi gaji supervisor (dicicil Jan–Jun, dibayar Juli) dan titipan gaji yang masuk lewat kas.
+check("Juli: pelunasan gaji masuk baris gaji", R.cashFlowLines.OP4[7], sumJournalCash(7, "Beban Gaji") - 6000000);
+check("Total operasi Juli tidak berubah", R.cashFlow[7].closing - R.cashFlow[7].opening, R.cashFlow[7].netChange);
+function sumJournalCash(m: number, name: string) {
+  const kas = new Set(R.accounts.filter((a) => a.cashCategory === "KAS").map((a) => a.name));
+  return R.allJournal.filter((j) => j.month === m).reduce((s, j) => s + (j.debit === name && kas.has(j.credit) ? -j.amount : j.credit === name && kas.has(j.debit) ? j.amount : 0), 0);
+}
+const cf = (journal: EngineInput["journal"], extra: Partial<EngineInput> = {}) =>
+  compute({ ...small, settings: { ...small.settings, closedMonth: 12 }, assets: [], taxFilings: {}, ops: {}, journal, ...extra });
+const BB = "Biaya Bahan Baku";
+const c1 = cf([jr("2026-02-01", BB, UU, 1000, "Toko A"), jr("2026-02-01", "Beban Gaji", UU, 400, "Budi"), jr("2026-02-02", "Peralatan", UU, 300, "Toko A"),
+  jr("2026-03-01", UU, "Kas Bank", 1200, "Toko A"), jr("2026-03-01", UU, "Kas Bank", 400, "Budi"), jr("2026-03-02", UU, "Kas Bank", 50, "Toko C"),
+  jr("2026-03-03", UU, BB, 60, "Toko A")]);
+check("Utang bahan lunas → bahan baku", c1.cashFlowLines.OP3[3], -1000);
+check("Utang alat lunas → investasi", c1.cashFlowLines.IN1[3], -200);
+check("Utang gaji lunas → gaji", c1.cashFlowLines.OP4[3], -400);
+check("Tanpa tagihan → beban lainnya", c1.cashFlowLines.OP6[3], -50);
+check("Retur mengurangi sisa tagihan", c1.openPayables.reduce((s, o) => s + o.amount, 0), 40);
+const c2 = cf([jr("2027-01-05", UU, "Kas Bank", 700, "Toko A")], { openPayables: [{ party: "Toko A", source: BB, amount: 700 }], settings: { ...small.settings, year: 2027, closedMonth: 12 } });
+check("Utang bahan tahun lalu dibayar Januari → bahan baku", c2.cashFlowLines.OP3[1], -700);
+
+console.log("\n== Skenario: sewa otomatis ==");
+const rentOn = (through: string) => ({ ...small.settings, closedMonth: 12, rent: { annual: 120_000_000, startMonth: 10, dueDay: 31, party: "Pemilik Tempat", through } });
+const payRent = [jr("2026-11-20", UU, "Kas Bank", 10_000_000, "Pemilik Tempat")];
+const c3 = cf(payRent, { settings: rentOn("2026-11-15") });
+check("Tagihan sewa s.d. hari ini saja (Okt, Nov)", c3.autoJournal.filter((j) => j.sourceType === "rent").length, 2);
+check("Biaya sewa = harga tahunan / 12, dua bulan", c3.closingBalance["Biaya Sewa Tempat"], 20_000_000);
+check("Pembayaran sewa masuk baris sewa (OP5)", c3.cashFlowLines.OP5[11], -10_000_000);
+const rentParties = partyBalancesAt({ ...small, settings: rentOn("2026-11-15"), journal: payRent }, [], "2026-12-31");
+const landlord = rentParties.find((r) => r.party === "Pemilik Tempat")!;
+check("Tunggakan sewa per pihak (Nov belum dibayar)", landlord.balance, 10_000_000);
+flag("Jatuh tempo dipotong ke akhir bulan (30 Nov)", landlord.items[0].dueDate === "2026-11-30");
+const c4 = cf([jr("2026-10-10", UU, "Kas Bank", 10_000_000, "Pemilik Tempat")], { settings: rentOn("2026-10-15") });
+check("Bayar sewa bulan pertama di tengah bulan → baris sewa", c4.cashFlowLines.OP5[10], -10_000_000);
+check("Tanpa pengaturan sewa: tidak ada tagihan", cf([]).autoJournal.filter((j) => j.sourceType === "rent").length, 0);
 console.log(fail ? `\n${fail} angka tidak cocok.` : "\nSemua angka cocok dengan Excel v2, dan skenario Parang-ops & tahun baru lolos.");
 process.exit(fail ? 1 : 0);

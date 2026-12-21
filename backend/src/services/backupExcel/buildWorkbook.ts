@@ -178,7 +178,8 @@ export async function buildYearWorkbook(template: Buffer | Uint8Array, input: En
   const umumByMonth: EngineInput["journal"][] = Array.from({ length: 13 }, () => []);
   for (const j of input.journal) umumByMonth[Number(j.date.slice(5, 7))].push(j);
   const invByMonth = new Map<number, (typeof R.autoJournal)[number][]>();
-  for (const j of R.autoJournal.filter((x) => x.isInventoryAdjustment)) {
+  // Juga tagihan sewa otomatis: keduanya tidak punya rumus di Excel v2, jadi ditulis sebagai angka.
+  for (const j of R.autoJournal.filter((x) => x.isInventoryAdjustment || x.sourceType === "rent")) {
     invByMonth.set(j.month, [...(invByMonth.get(j.month) ?? []), j]);
   }
 
@@ -357,7 +358,8 @@ export async function buildYearWorkbook(template: Buffer | Uint8Array, input: En
       J.set(`D${r}`, inv.credit);
       J.set(`E${r}`, inv.amount);
       J.set(`F${r}`, inv.description);
-      J.set(`I${r}`, "PENYESUAIAN");
+      J.set(`H${r}`, inv.party || null);
+      J.set(`I${r}`, inv.kind);
       r++;
     }
   }

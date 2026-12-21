@@ -6,12 +6,13 @@ import { LedgerEntry } from "../engine/types";
 import { badRequest, notFound } from "../utils/httpError";
 import { fromISODate, monthOf, todayJakarta, toISODate } from "../utils/dates";
 import { parseAmount, toNum0 } from "../utils/money";
-import { expectsReceipt, hasReceipt } from "../utils/receipt";
+import { expectsReceipt, hasReceipt, parseReceiptPhoto } from "../utils/receipt";
 import { assertDateOpen, getActiveSettings } from "./settingsService";
 import { computeLedger, loadEngineInput } from "./ledgerService";
 import { cashBalanceAt } from "../engine/cashBalance";
 import { partyRemaining } from "./partyBalanceService";
 import { logAudit } from "./auditService";
+import { rentPerMonth } from "../engine/rent";
 
 export interface JournalFilters {
   q?: string;
@@ -25,21 +26,36 @@ export interface JournalFilters {
   pageSize?: number;
 }
 
-/** Pengeluaran UMUM mulai batas nota wajib (0 = semua nominal) yang nomor notanya kosong. */
-export async function missingReceiptTest(limit: number): Promise<(j: LedgerEntry) => boolean> {
+/** Id jurnal yang punya foto nota (tanpa memuat gambarnya). */
+export async function journalIdsWithPhoto(): Promise<Set<number>> {
+  const rows = await prisma.journalReceipt.findMany({ select: { entryId: true } });
+  return new Set(rows.map((r) => r.entryId));
+}
+
+/** Pengeluaran UMUM mulai batas nota wajib (0 = semua nominal) yang belum punya nomor nota maupun foto nota. */
+export async function missingReceiptTest(limit: number, withPhoto?: Set<number>): Promise<(j: LedgerEntry) => boolean> {
   const accounts = await prisma.account.findMany({ select: { name: true, code: true, group: true, cashCategory: true } });
+  const photos = withPhoto ?? await journalIdsWithPhoto();
   const byName = new Map(accounts.map((a) => [a.name, a]));
   return (j) => {
     const debit = byName.get(j.debit), credit = byName.get(j.credit);
-    return j.kind === "UMUM" && j.amount >= limit && !hasReceipt(j.receiptNo) && !!debit && !!credit && expectsReceipt(debit, credit);
+    return j.kind === "UMUM" && j.amount >= limit && !hasReceipt(j.receiptNo) && !(j.id && photos.has(j.id))
+      && !!debit && !!credit && expectsReceipt(debit, credit);
   };
+}
+
+async function rentForQuickPay() {
+  const s = await getActiveSettings();
+  if (s.rentAnnual <= 0n || s.rentStartMonth < 1 || !s.rentPartyId) return null;
+  return { monthly: rentPerMonth(toNum0(s.rentAnnual)), partyId: s.rentPartyId };
 }
 
 /** Daftar jurnal = jurnal UMUM dari database + jurnal sistem yang dihitung ulang mesin. */
 export async function listJournal(f: JournalFilters) {
   const { result } = await computeLedger();
   const receiptRequiredFrom = toNum0((await getActiveSettings()).receiptRequiredFrom);
-  const isMissing = await missingReceiptTest(receiptRequiredFrom);
+  const withPhoto = await journalIdsWithPhoto();
+  const isMissing = await missingReceiptTest(receiptRequiredFrom, withPhoto);
   let rows: LedgerEntry[] = result.manualJournal.concat(result.autoJournal).filter((j) => j.year === result.year);
   if (f.month) rows = rows.filter((j) => j.month === f.month);
   if (f.account) rows = rows.filter((j) => j.debit === f.account || j.credit === f.account);
@@ -64,11 +80,13 @@ export async function listJournal(f: JournalFilters) {
     page,
     pageSize,
     receiptRequiredFrom,
-    rows: rows.slice((page - 1) * pageSize, page * pageSize).map((j) => ({ ...j, missingReceipt: isMissing(j) })),
+    // Untuk tombol cepat "Bayar sewa": nominal per bulan dan pemilik tempat.
+    rent: await rentForQuickPay(),
+    rows: rows.slice((page - 1) * pageSize, page * pageSize).map((j) => ({ ...j, missingReceipt: isMissing(j), hasPhoto: !!j.id && withPhoto.has(j.id) })),
   };
 }
 
-interface JournalInput {
+export interface JournalInput {
   date?: string;
   debitAccountId?: number;
   creditAccountId?: number;
@@ -78,9 +96,22 @@ interface JournalInput {
   dueDate?: string | null;
   eventId?: number | null;
   partyId?: number | null;
+  /**
+   * Jurnal multi-baris (K4): sebagian nominal dari/ke akun lain di SATU sisi. Akun utama di sisi itu mendapat sisanya.
+   * Mis. gaji 3 jt: debet Beban Gaji, kredit Kas Tunai, split kredit Piutang Lainnya 500 rb → Kas Tunai 2,5 jt.
+   */
+  splits?: { side?: "D" | "K"; accountId?: number; amount?: unknown }[] | null;
+  /** foto nota: undefined = tidak diubah, null/"" = dihapus, data URL = foto baru */
+  receiptPhoto?: string | null;
 }
 
-async function validate(input: JournalInput) {
+type Line = { accountId: number; debit: bigint; credit: bigint };
+
+/** Jurnal umum yang dibuat dari Aset Tetap: hanya boleh diubah/dibatalkan lewat asetnya. */
+export const ASSET_SOURCE = "fixed_asset";
+
+/** `hasPhoto` = jurnal yang diedit sudah punya foto nota (dipakai bila form tidak mengirim foto baru). */
+export async function validate(input: JournalInput, hasPhoto = false) {
   const s = await getActiveSettings();
   if (!input.date) throw badRequest("Tanggal wajib diisi.");
   const date = fromISODate(input.date);
@@ -89,22 +120,56 @@ async function validate(input: JournalInput) {
   const creditId = Number(input.creditAccountId);
   if (!debitId || !creditId) throw badRequest("Pilih akun debet dan akun kredit.");
   if (debitId === creditId) throw badRequest("Akun debet dan akun kredit tidak boleh sama.");
-  const accounts = await prisma.account.findMany({ where: { id: { in: [debitId, creditId] }, isActive: true } });
-  if (accounts.length !== 2) throw badRequest("Akun tidak ditemukan atau tidak aktif.");
   const amount = parseAmount(input.amount, "Nominal", { positive: true })!;
+  const receiptPhoto = parseReceiptPhoto(input.receiptPhoto, badRequest);
+  const photoAfter = receiptPhoto === undefined ? hasPhoto : receiptPhoto !== null;
+
+  const rawSplits = (input.splits ?? []).filter((x) => x && (x.accountId || x.amount));
+  if (rawSplits.length > 8) throw badRequest("Paling banyak 8 baris tambahan.");
+  const side = rawSplits[0]?.side;
+  if (rawSplits.length && (side !== "D" && side !== "K" || rawSplits.some((x) => x.side !== side))) {
+    throw badRequest("Baris tambahan hanya boleh di satu sisi (semua debet atau semua kredit).");
+  }
+  const splits = rawSplits.map((x, i) => {
+    const accountId = Number(x.accountId);
+    if (!accountId) throw badRequest(`Pilih akun di baris tambahan ke-${i + 1}.`);
+    return { accountId, amount: parseAmount(x.amount, `Nominal baris tambahan ke-${i + 1}`, { positive: true })! };
+  });
+  const splitTotal = splits.reduce((n, x) => n + x.amount, 0n);
+  if (splits.length && splitTotal >= amount) throw badRequest("Jumlah baris tambahan harus lebih kecil dari nominal total, supaya akun utama tetap mendapat sisanya.");
+  const mainId = side === "D" ? debitId : creditId, otherId = side === "D" ? creditId : debitId;
+  const ids = splits.map((x) => x.accountId);
+  if (new Set([mainId, ...ids]).size !== ids.length + 1) throw badRequest("Akun di baris tambahan tidak boleh sama dengan akun lain di sisi yang sama.");
+  if (ids.includes(otherId)) throw badRequest("Akun yang sama tidak boleh di sisi debet dan kredit sekaligus.");
+
+  const accounts = await prisma.account.findMany({ where: { id: { in: [debitId, creditId, ...ids] }, isActive: true } });
+  if (accounts.length !== 2 + ids.length) throw badRequest("Akun tidak ditemukan atau tidak aktif.");
+  const byId = (id: number) => accounts.find((a) => a.id === id)!;
+  const lines: Line[] = side
+    ? [
+      { accountId: otherId, debit: side === "K" ? amount : 0n, credit: side === "D" ? amount : 0n },
+      ...[{ accountId: mainId, amount: amount - splitTotal }, ...splits].map((x) => ({
+        accountId: x.accountId, debit: side === "D" ? x.amount : 0n, credit: side === "K" ? x.amount : 0n,
+      })),
+    ]
+    : [{ accountId: debitId, debit: amount, credit: 0n }, { accountId: creditId, debit: 0n, credit: amount }];
+  // Pasangan debet–kredit seperti yang dibaca mesin (lihat utils/journalPairs.ts).
+  const pairs = lines.filter((l) => (side === "D" ? l.debit : l.credit) > 0n).map((l) => side === "D"
+    ? { debit: byId(l.accountId), credit: byId(otherId) }
+    : { debit: byId(side ? otherId : debitId), credit: byId(l.accountId) });
+
   const description = (input.description ?? "").trim();
   if (!description) throw badRequest("Isi keterangan agar transaksi mudah dicari nanti.");
   const limit = s.receiptRequiredFrom;
-  const debit = accounts.find((a) => a.id === debitId)!, credit = accounts.find((a) => a.id === creditId)!;
-  if (limit > 0n && amount >= limit && expectsReceipt(debit, credit) && !hasReceipt(input.receiptNo)) {
-    throw badRequest(`Pengeluaran mulai Rp ${toNum0(limit).toLocaleString("id-ID")} wajib diisi nomor notanya. Kalau memang tidak ada, tulis "tanpa nota" dan alasannya.`);
+  if (limit > 0n && amount >= limit && pairs.some((p) => expectsReceipt(p.debit, p.credit)) && !hasReceipt(input.receiptNo) && !photoAfter) {
+    throw badRequest(`Pengeluaran mulai Rp ${toNum0(limit).toLocaleString("id-ID")} wajib ada nomor nota atau foto nota. Kalau memang tidak ada, tulis "tanpa nota" dan alasannya.`);
   }
   // Jatuh tempo hanya bermakna bila jurnal ini menambah utang/piutang per pihak.
-  const addsDebt = partyAccountKind(credit) === "UTANG" || partyAccountKind(debit) === "PIUTANG";
+  const addsDebt = pairs.some((p) => partyAccountKind(p.credit) === "UTANG" || partyAccountKind(p.debit) === "PIUTANG");
   const dueDate = addsDebt && input.dueDate ? fromISODate(input.dueDate) : null;
   if (dueDate && dueDate < date) throw badRequest("Jatuh tempo tidak boleh sebelum tanggal transaksi.");
   // Utang/piutang tanpa pihak tidak bisa ditagih atau dilunasi per orang (Utang PBJT dikecualikan).
-  const partyAccount = [debit, credit].find((a) => partyAccountKind(a));
+  const partyAccount = pairs.flatMap((p) => [p.debit, p.credit]).find((a) => partyAccountKind(a));
   const partyId = input.partyId ? Number(input.partyId) : null;
   if (partyAccount && !partyId) {
     throw badRequest(`Pilih pihak untuk ${partyAccountKind(partyAccount) === "UTANG" ? "utang" : "piutang"} ini (akun ${partyAccount.name}).`);
@@ -113,7 +178,7 @@ async function validate(input: JournalInput) {
     throw badRequest("Pihak tidak ditemukan atau tidak aktif.");
   }
   return {
-    dueDate, date, debitId, creditId, amount, description,
+    dueDate, date, debitId, creditId, amount, description, lines, pairs, receiptPhoto,
     receiptNo: input.receiptNo?.trim() || null,
     eventId: input.eventId ? Number(input.eventId) : null,
     partyId,
@@ -144,24 +209,7 @@ export async function createJournals(user: SessionUser, inputs: JournalInput[]) 
     try {
       return await prisma.$transaction(async (tx) => {
         const saved: { id: number; voucherNo: string }[] = [];
-        for (const v of valid) {
-          const voucherNo = await nextVoucherNo(tx);
-          const entry = await tx.journalEntry.create({
-            data: {
-              voucherNo, date: v.date, description: v.description, receiptNo: v.receiptNo, dueDate: v.dueDate, kind: "UMUM",
-              eventId: v.eventId, partyId: v.partyId, createdById: user.id, updatedById: user.id,
-              lines: {
-                create: [
-                  { accountId: v.debitId, debit: v.amount, credit: 0n },
-                  { accountId: v.creditId, debit: 0n, credit: v.amount },
-                ],
-              },
-            },
-            include,
-          });
-          await logAudit(tx, { userId: user.id, tableName: "journal_entries", recordId: entry.id, action: "CREATE", after: entry });
-          saved.push({ id: entry.id, voucherNo });
-        }
+        for (const v of valid) saved.push(await insertJournal(tx, user, v));
         return saved;
       });
     } catch (err) {
@@ -172,32 +220,87 @@ export async function createJournals(user: SessionUser, inputs: JournalInput[]) 
   throw new Error("Gagal membuat nomor bukti.");
 }
 
+export type ValidJournal = Awaited<ReturnType<typeof validate>>;
+
+/** Simpan satu jurnal umum yang sudah divalidasi, di dalam transaksi pemanggil. */
+export async function insertJournal(
+  tx: Prisma.TransactionClient, user: SessionUser, v: ValidJournal, source?: { type: string; ref: string },
+) {
+  const voucherNo = await nextVoucherNo(tx);
+  const entry = await tx.journalEntry.create({
+    data: {
+      voucherNo, date: v.date, description: v.description, receiptNo: v.receiptNo, dueDate: v.dueDate, kind: "UMUM",
+      eventId: v.eventId, partyId: v.partyId, createdById: user.id, updatedById: user.id,
+      sourceType: source?.type ?? null, sourceRef: source?.ref ?? null,
+      lines: { create: v.lines },
+    },
+    include,
+  });
+  await logAudit(tx, { userId: user.id, tableName: "journal_entries", recordId: entry.id, action: "CREATE", after: entry });
+  await savePhoto(tx, user, entry.id, v.receiptPhoto);
+  return { id: entry.id, voucherNo };
+}
+
+/** Ganti isi jurnal umum yang sudah divalidasi, di dalam transaksi pemanggil. */
+export async function replaceJournal(tx: Prisma.TransactionClient, user: SessionUser, id: number, v: ValidJournal) {
+  const existing = await tx.journalEntry.findUniqueOrThrow({ where: { id }, include });
+  await tx.journalLine.deleteMany({ where: { entryId: id } });
+  const entry = await tx.journalEntry.update({
+    where: { id },
+    data: {
+      date: v.date, description: v.description, receiptNo: v.receiptNo, dueDate: v.dueDate, eventId: v.eventId, partyId: v.partyId,
+      updatedById: user.id,
+      lines: { create: v.lines },
+    },
+    include,
+  });
+  await logAudit(tx, { userId: user.id, tableName: "journal_entries", recordId: id, action: "UPDATE", before: existing, after: entry });
+  await savePhoto(tx, user, id, v.receiptPhoto);
+  return { id, voucherNo: entry.voucherNo };
+}
+
+/** Simpan/ganti/hapus foto nota. Audit mencatat ukurannya saja, bukan isi gambarnya. */
+async function savePhoto(tx: Prisma.TransactionClient, user: SessionUser, entryId: number, photo: string | null | undefined) {
+  if (photo === undefined) return;
+  const before = await tx.journalReceipt.findUnique({ where: { entryId }, select: { entryId: true, image: true } });
+  const size = (s?: string) => (s ? { entryId, bytes: Math.round((s.length * 3) / 4) } : undefined);
+  if (photo === null) {
+    if (!before) return;
+    await tx.journalReceipt.delete({ where: { entryId } });
+    await logAudit(tx, { userId: user.id, tableName: "journal_receipts", recordId: entryId, action: "VOID", before: size(before.image) });
+    return;
+  }
+  if (before?.image === photo) return;
+  await tx.journalReceipt.upsert({
+    where: { entryId }, create: { entryId, image: photo, updatedById: user.id }, update: { image: photo, updatedById: user.id },
+  });
+  await logAudit(tx, {
+    userId: user.id, tableName: "journal_receipts", recordId: entryId, action: before ? "UPDATE" : "CREATE",
+    before: size(before?.image), after: size(photo),
+  });
+}
+
+/** Gambar foto nota satu jurnal (dimuat terpisah dari daftar). */
+export async function getJournalPhoto(id: number) {
+  const r = await prisma.journalReceipt.findUnique({ where: { entryId: id } });
+  if (!r) throw notFound("Jurnal ini belum punya foto nota.");
+  return { image: r.image, updatedAt: r.updatedAt };
+}
+
+const fromAsset = (e: { sourceType: string | null }, verb: string) => {
+  if (e.sourceType === ASSET_SOURCE) throw badRequest(`Jurnal ini dibuat dari menu Aset Tetap. ${verb} lewat menu Aset Tetap.`);
+};
+
 export async function updateJournal(user: SessionUser, id: number, input: JournalInput) {
   const s = await getActiveSettings();
   const existing = await prisma.journalEntry.findUnique({ where: { id }, include });
   if (!existing || existing.voidedAt) throw notFound("Jurnal tidak ditemukan.");
   if (existing.kind !== "UMUM") throw badRequest("Jurnal sistem tidak bisa diedit manual.");
+  fromAsset(existing, "Ubah pembelian aset");
   assertDateOpen(s, toISODate(existing.date));
-  const v = await validate(input);
-  return prisma.$transaction(async (tx) => {
-    await tx.journalLine.deleteMany({ where: { entryId: id } });
-    const entry = await tx.journalEntry.update({
-      where: { id },
-      data: {
-        date: v.date, description: v.description, receiptNo: v.receiptNo, dueDate: v.dueDate, eventId: v.eventId, partyId: v.partyId,
-        updatedById: user.id,
-        lines: {
-          create: [
-            { accountId: v.debitId, debit: v.amount, credit: 0n },
-            { accountId: v.creditId, debit: 0n, credit: v.amount },
-          ],
-        },
-      },
-      include,
-    });
-    await logAudit(tx, { userId: user.id, tableName: "journal_entries", recordId: id, action: "UPDATE", before: existing, after: entry });
-    return { id, voucherNo: entry.voucherNo };
-  });
+  const hasPhoto = !!(await prisma.journalReceipt.findUnique({ where: { entryId: id }, select: { entryId: true } }));
+  const v = await validate(input, hasPhoto);
+  return prisma.$transaction((tx) => replaceJournal(tx, user, id, v));
 }
 
 /** Hapus = soft delete (voided_at). Hanya owner. */
@@ -206,6 +309,7 @@ export async function voidJournal(user: SessionUser, id: number) {
   const existing = await prisma.journalEntry.findUnique({ where: { id }, include });
   if (!existing || existing.voidedAt) throw notFound("Jurnal tidak ditemukan.");
   if (existing.kind !== "UMUM") throw badRequest("Jurnal sistem tidak bisa dibatalkan manual.");
+  fromAsset(existing, "Batalkan asetnya");
   assertDateOpen(s, toISODate(existing.date));
   await prisma.$transaction(async (tx) => {
     const entry = await tx.journalEntry.update({ where: { id }, data: { voidedAt: new Date(), voidedById: user.id } });
@@ -217,11 +321,17 @@ export async function voidJournal(user: SessionUser, id: number) {
 export async function getJournal(id: number) {
   const e = await prisma.journalEntry.findUnique({ where: { id }, include });
   if (!e || e.voidedAt) throw notFound("Jurnal tidak ditemukan.");
-  const d = e.lines.find((l) => l.debit > 0n)!;
-  const c = e.lines.find((l) => l.credit > 0n)!;
+  const lines = [...e.lines].sort((a, b) => a.id - b.id);
+  const debits = lines.filter((l) => l.debit > 0n), credits = lines.filter((l) => l.credit > 0n);
+  // Sisi yang punya lebih dari satu baris: baris pertama = akun utama, sisanya baris tambahan.
+  const side = debits.length > 1 ? "D" : credits.length > 1 ? "K" : null;
+  const multi = side === "D" ? debits : credits;
   return {
     id: e.id, voucherNo: e.voucherNo, date: toISODate(e.date), month: monthOf(toISODate(e.date)),
-    debitAccountId: d.accountId, creditAccountId: c.accountId, amount: toNum0(d.debit),
+    debitAccountId: debits[0].accountId, creditAccountId: credits[0].accountId,
+    amount: toNum0(debits.reduce((n, l) => n + l.debit, 0n)),
+    hasPhoto: !!(await prisma.journalReceipt.findUnique({ where: { entryId: id }, select: { entryId: true } })),
+    splits: side ? multi.slice(1).map((l) => ({ side, accountId: l.accountId, amount: toNum0(side === "D" ? l.debit : l.credit) })) : [],
     description: e.description, receiptNo: e.receiptNo, dueDate: e.dueDate ? toISODate(e.dueDate) : null, eventId: e.eventId, partyId: e.partyId,
   };
 }
@@ -231,29 +341,33 @@ export async function getJournal(id: number) {
  * pelunasan yang melebihi sisa utang/piutang pihak itu. Validasi wajib tetap memakai validate().
  */
 export async function precheckJournal(input: JournalInput, editId?: number) {
-  const v = await validate(input);
+  // Nota/foto wajib diperiksa saat menyimpan; foto tidak dikirim ke sini.
+  const v = await validate(input, true);
   const date = toISODate(v.date);
   const warnings: string[] = [];
   const rp = (n: number) => `Rp ${n.toLocaleString("id-ID")}`;
-  const amount = toNum0(v.amount);
   if (date > todayJakarta()) warnings.push(`Tanggal ${date} belum terjadi (hari ini ${todayJakarta()}).`);
-  const [debit, credit] = await Promise.all([
-    prisma.account.findUniqueOrThrow({ where: { id: v.debitId } }),
-    prisma.account.findUniqueOrThrow({ where: { id: v.creditId } }),
-  ]);
-  if (credit.cashCategory === "KAS") {
-    const s = await getActiveSettings();
-    const engineInput = await loadEngineInput(prisma, s);
+  // Jurnal multi-baris: setiap akun diperiksa dengan nominal barisnya sendiri.
+  const accounts = new Map(v.pairs.flatMap((p) => [p.debit, p.credit]).map((a) => [a.id, a]));
+  const rows = v.lines.map((l) => ({ account: accounts.get(l.accountId)!, debit: toNum0(l.debit), credit: toNum0(l.credit) }));
+  const cashOut = rows.filter((r) => r.credit > 0 && r.account.cashCategory === "KAS");
+  if (cashOut.length) {
+    const engineInput = await loadEngineInput(prisma, await getActiveSettings());
     if (editId) engineInput.journal = engineInput.journal.filter((j) => j.id !== editId);
-    const saldo = cashBalanceAt(engineInput, credit.name, date).balance;
-    if (saldo - amount < 0) warnings.push(`Saldo ${credit.name} per ${date} ${rp(saldo)}; setelah transaksi ini menjadi ${rp(saldo - amount)}.`);
+    for (const { account, credit: amount } of cashOut) {
+      const saldo = cashBalanceAt(engineInput, account.name, date).balance;
+      if (saldo - amount < 0) warnings.push(`Saldo ${account.name} per ${date} ${rp(saldo)}; setelah transaksi ini menjadi ${rp(saldo - amount)}.`);
+    }
   }
   // Pelunasan: Dr akun utang (membayar) atau Cr akun piutang (menerima).
-  const settles = partyAccountKind(debit) === "UTANG" ? debit : partyAccountKind(credit) === "PIUTANG" ? credit : null;
-  if (settles && v.partyId) {
+  const settles = rows.filter((r) => partyAccountKind(r.account) === (r.debit > 0 ? "UTANG" : "PIUTANG"));
+  if (settles.length && v.partyId) {
     const party = await prisma.party.findUniqueOrThrow({ where: { id: v.partyId } });
-    const sisa = await partyRemaining(settles.name, party.name, date, editId);
-    if (amount > sisa) warnings.push(`Sisa ${settles.name} atas nama ${party.name} per ${date} hanya ${rp(sisa)}; pembayaran ${rp(amount)} membuat lebih bayar ${rp(amount - sisa)}.`);
+    for (const { account, debit, credit } of settles) {
+      const amount = debit || credit;
+      const sisa = await partyRemaining(account.name, party.name, date, editId);
+      if (amount > sisa) warnings.push(`Sisa ${account.name} atas nama ${party.name} per ${date} hanya ${rp(sisa)}; pembayaran ${rp(amount)} membuat lebih bayar ${rp(amount - sisa)}.`);
+    }
   }
   return { warnings };
 }

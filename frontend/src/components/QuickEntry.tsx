@@ -8,21 +8,24 @@ import MoneyInput from "./MoneyInput";
 import Select from "./Select";
 import type { Account, Party } from "../types";
 
-export type QuickKind = "pindah" | "prive" | "modal" | "gaji";
+export type QuickKind = "pindah" | "prive" | "modal" | "gaji" | "sewa";
 
 // Nama akun sama dengan ACC di backend/src/engine/engine.ts.
-const EKUITAS = "Ekuitas Kopi Parang", PRIVE = "Prive", GAJI = "Beban Gaji", PIUTANG_BON = "Piutang Lainnya";
+const EKUITAS = "Ekuitas Kopi Parang", PRIVE = "Prive", GAJI = "Beban Gaji", PIUTANG_BON = "Piutang Lainnya", UTANG_USAHA = "Utang Usaha Lancar";
 
 export const QUICK: Record<QuickKind, { label: string; hint: string }> = {
   pindah: { label: "Pindah kas", hint: "Uang usaha pindah tempat, mis. setor laci ke bank atau isi kas warung. Tidak memengaruhi laba." },
   prive: { label: "Prive", hint: "Uang usaha diambil owner untuk keperluan pribadi. Bukan biaya, jadi tidak mengurangi laba." },
   modal: { label: "Setoran modal", hint: "Uang pribadi owner masuk ke usaha. Bukan pendapatan, jadi tidak menambah laba." },
   gaji: { label: "Bayar gaji", hint: "Isi gaji penuh. Bila dipotong bon, isi potongannya; piutang karyawan itu ikut berkurang." },
+  sewa: { label: "Bayar sewa", hint: "Melunasi tagihan sewa bulanan yang dicatat otomatis. Biaya sewanya sudah masuk tiap bulan, jadi pembayaran ini hanya mengurangi utang sewa." },
 };
 
 /** Form singkat untuk transaksi rutin: akun debet/kredit dipilih aplikasi, pengguna cukup memilih kasnya. */
-export default function QuickEntry({ kind, accounts, parties, onSaved, onCancel }: {
+export default function QuickEntry({ kind, accounts, parties, rent, onSaved, onCancel }: {
   kind: QuickKind;
+  /** pengaturan sewa otomatis, untuk "Bayar sewa" */
+  rent?: { monthly: number; partyId: number } | null;
   accounts: Account[];
   parties: Party[];
   onSaved: (voucherNos: string, id: number) => void;
@@ -32,7 +35,7 @@ export default function QuickEntry({ kind, accounts, parties, onSaved, onCancel 
   const [date, setDate] = useState(() => defaultDate(user?.fiscalYear));
   const [from, setFrom] = useState<number | "">("");
   const [to, setTo] = useState<number | "">("");
-  const [amount, setAmount] = useState<number | null>(null);
+  const [amount, setAmount] = useState<number | null>(kind === "sewa" ? rent?.monthly ?? null : null);
   const [bon, setBon] = useState<number | null>(null);
   const [partyId, setPartyId] = useState<number | "">("");
   // null = pakai keterangan otomatis; berisi teks setelah diubah pengguna.
@@ -54,6 +57,7 @@ export default function QuickEntry({ kind, accounts, parties, onSaved, onCancel 
     prive: "Prive owner",
     modal: "Setoran modal owner",
     gaji: `Gaji karyawan ${month}`.trim(),
+    sewa: `Bayar sewa tempat ${month}`.trim(),
   }[kind];
   const description = text ?? auto;
 
@@ -61,7 +65,11 @@ export default function QuickEntry({ kind, accounts, parties, onSaved, onCancel 
   const paid = (amount ?? 0) - cut;
   const base = { date, description: description.trim(), receiptNo, eventId: "" as const, partyId: "" as const };
   const entries: JournalInput[] = [
-    { ...base, amount: paid, debitAccountId: { pindah: to, prive: idOf(PRIVE), modal: to, gaji: idOf(GAJI) }[kind], creditAccountId: kind === "modal" ? idOf(EKUITAS) : from },
+    {
+      ...base, amount: paid, partyId: (kind === "sewa" && rent ? rent.partyId : "") as number | "",
+      debitAccountId: { pindah: to, prive: idOf(PRIVE), modal: to, gaji: idOf(GAJI), sewa: idOf(UTANG_USAHA) }[kind],
+      creditAccountId: kind === "modal" ? idOf(EKUITAS) : from,
+    },
     // Potongan bon: gaji tetap tercatat penuh, piutang karyawan berkurang tanpa uang keluar.
     { ...base, amount: cut, debitAccountId: idOf(GAJI), creditAccountId: idOf(PIUTANG_BON), partyId, description: `Potongan bon ${party?.name ?? ""} — ${base.description}` },
   ].filter((e) => e.amount > 0);
@@ -69,6 +77,7 @@ export default function QuickEntry({ kind, accounts, parties, onSaved, onCancel 
   function problem() {
     if (!date) return "Isi tanggal.";
     if (!amount) return "Nominal harus lebih dari 0.";
+    if (kind === "sewa" && !rent) return "Sewa otomatis belum diatur di Akun & Pengaturan.";
     if (kind === "gaji" && cut > amount) return "Potongan bon tidak boleh melebihi gaji.";
     if (cut > 0 && !partyId) return "Pilih karyawan yang bonnya dipotong.";
     if (kind !== "modal" && paid > 0 && !from) return "Pilih uangnya keluar dari kas mana.";

@@ -7,6 +7,8 @@ import * as admin from "../controllers/adminController";
 import * as ops from "../controllers/operationsController";
 import * as report from "../controllers/reportController";
 import { listParties } from "../services/masterDataService";
+import { requireIntegrationKey } from "../middleware/integrationKey";
+import { opsFiguresFromParangOps, revenueForParangOps } from "../services/integrationService";
 
 const OWNER = "OWNER" as const;
 const ADMIN = "ADMIN" as const;
@@ -22,6 +24,16 @@ authRoutes.get("/me", requireAuth, h(admin.getMe));
 authRoutes.post("/change-password", requireAuth, h(admin.postChangePassword));
 authRoutes.post("/totp/setup", requireAuth, staff, h(admin.postTotpSetup));
 authRoutes.post("/totp/confirm", requireAuth, staff, h(admin.postTotpConfirm));
+
+// ---------- Parang-ops, server-ke-server: kunci rahasia pengganti login (baca saja) ----------
+export const integrationRoutes = Router();
+integrationRoutes.use(requireIntegrationKey);
+integrationRoutes.get(
+  "/revenue",
+  h(async (req, res) => {
+    res.json(await revenueForParangOps(String(req.query.from ?? ""), String(req.query.to ?? "")));
+  }),
+);
 
 // ---------- semua route di bawah wajib login ----------
 export const apiRoutes = Router();
@@ -45,6 +57,7 @@ apiRoutes.post("/daily-sales/:date/verify", staff, h(ops.postDailyVerify));
 // Jurnal: owner & admin input/ubah, hanya owner yang membatalkan.
 apiRoutes.get("/journal", staff, h(ops.getJournal));
 apiRoutes.get("/journal/:id", staff, h(ops.getJournalById));
+apiRoutes.get("/journal/:id/photo", staff, h(ops.getJournalPhoto));
 apiRoutes.post("/journal", staff, h(ops.postJournal));
 apiRoutes.post("/journal/batch", staff, h(ops.postJournalBatch));
 apiRoutes.post("/journal/precheck", staff, h(ops.postJournalPrecheck));
@@ -89,6 +102,14 @@ apiRoutes.get("/closing/preview", staff, h(ops.getClosingPreview));
 apiRoutes.get("/closing/history", staff, h(ops.getClosingHistory));
 apiRoutes.put("/closing/tax-filing/:month", staff, h(ops.putTaxFiling));
 apiRoutes.put("/closing/ops-figures/:month", staff, h(ops.putOpsFigures));
+// Hanya mengambil angka dari Parang-ops untuk mengisi form; disimpan lewat PUT di atas.
+apiRoutes.get(
+  "/closing/ops-figures/:month/parang-ops",
+  staff,
+  h(async (req, res) => {
+    res.json(await opsFiguresFromParangOps(Number(req.params.month)));
+  }),
+);
 apiRoutes.post("/closing/close", ownerOnly, h(ops.postClose));
 apiRoutes.post("/closing/reopen", ownerOnly, h(ops.postReopen));
 apiRoutes.post("/closing/new-year", ownerOnly, h(ops.postNewYear));

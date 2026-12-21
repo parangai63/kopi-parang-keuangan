@@ -3,6 +3,7 @@
 // Jumlah semua pihak per akun = saldo akun itu di Buku Besar (diuji di check:patokan).
 import { ACC } from "./engine";
 import { BalanceSheet, EngineAccount, EngineInput } from "./types";
+import { rentAccruals } from "./rent";
 
 export interface OpenItem {
   /** null = saldo awal yang tanggal aslinya tidak dicatat */
@@ -54,7 +55,7 @@ export function partyBalancesAt(input: EngineInput, opening: OpeningItem[], date
     // Bagian saldo awal yang tidak dirinci tetap ditampilkan supaya totalnya sama dengan neraca.
     const rest = account.openingBalance - moves.reduce((s, o) => s + o.amount, 0);
     if (rest) moves.push({ party: "", date: null, voucherNo: "", description: "Saldo awal tanpa rincian pihak", dueDate: null, amount: rest });
-    for (const j of input.journal) {
+    for (const j of [...input.journal, ...rentAccruals(input.settings)]) {
       if (j.date > date || (j.debit !== account.name && j.credit !== account.name)) continue;
       const adds = (kind === "UTANG" ? j.credit : j.debit) === account.name;
       moves.push({

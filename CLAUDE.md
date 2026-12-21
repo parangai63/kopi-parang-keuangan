@@ -12,17 +12,21 @@ Sumber kebenaran: `docs/SPESIFIKASI.md`. Kalau kode dan spesifikasi berbeda, iku
 - `.agents/tech-stack-backend.md` — struktur & aturan backend
 - `.agents/tech-stack-frontend.md` — struktur & aturan frontend
 
-## Aplikasi ini BERDIRI SENDIRI
+## Pembagian tugas dengan Parang-ops
 
 | | Parang-ops (repo lain) | Kopi Parang Keuangan (repo ini) |
 | --- | --- | --- |
 | Mencatat | Barang: stok, pembelian, repack, prep, resep, HPP per menu, absensi | Uang: omzet harian, setoran, jurnal, aset tetap, pajak, laporan |
 | Majoo | Import Excel "Laporan Penjualan Produk" | Tidak ada koneksi. Angka tutup kasir diketik kasir |
+| Antar aplikasi | — | Boleh mengambil data dari Parang-ops bila dibutuhkan |
 | Login | Username + password (akun sendiri; peran OWNER/ADMIN/OPS) | Username + password (akun sendiri; peran OWNER/ADMIN/KASIR) |
 
-- **Jangan** menambah koneksi ke Majoo atau Parang-ops (API, import file, tabel/database bersama, SSO, sinkron akun).
+- Koneksi ke Parang-ops **boleh** bila data dari sana dibutuhkan (keputusan 20 Des 2026): API, import, atau akses baca
+  ke datanya. Database dan akun tiap aplikasi tetap milik sendiri. Jangan menambah koneksi ke Majoo.
 - **Jangan** menambah modul stok/resep/absensi di sini. Laba/kas/utang hanya dihitung di sini.
-- Satu-satunya jembatan: 3 angka bulanan Parang-ops yang diketik manual di Tutup Buku (`ops_monthly_figures`).
+- Jembatannya: 3 angka bulanan Parang-ops di Tutup Buku (`ops_monthly_figures`), diambil lewat tombol (API Parang-ops) atau
+  diketik, selalu dicek dan disimpan admin; dan `GET /api/integration/revenue` yang dibaca Parang-ops untuk Food Cost %.
+  Keduanya server-ke-server dengan kunci rahasia (`services/integrationService.ts`, spesifikasi "Integrasi dengan Parang-ops").
 
 ## Peta kode
 
@@ -44,11 +48,20 @@ frontend/src/components/reports/ ReportTable + buildRows (tampilan & ekspor dari
 cd backend && npm run dev            # API :4100 (butuh .env, lihat .env.example)
 cd frontend && npm run dev           # UI :5174
 cd backend && npm run akun -- daftar # akun: daftar | siapkan | reset <username> | buat-owner <username> "Nama"
+cd backend && npm run online -- status # database ASLI: status | migrasi | akun <perintah>
 cd backend && npm run check:patokan  # harus "Semua angka cocok"
 cd backend && npm run check:backup   # cadangan Excel format v2: harus "Semua pemeriksaan cocok"
 cd backend && npx tsc --noEmit       # typecheck backend
 cd frontend && npm run build         # typecheck + build frontend
 ```
+
+## Database
+
+- Sejak 20 Des 2026 `backend/.env` di laptop developer mengarah ke database ASLI (Supabase), atas permintaan user.
+  Apa pun yang dicoba di localhost masuk ke data asli: jangan membuat data uji tanpa izin, batalkan (void) bila terpaksa.
+- `npm run seed` dengan SEED_RESET hanya jalan di database lokal (`devdb`, PostgreSQL localhost); ke Supabase selalu ditolak.
+- Rilis: cadangkan database asli → `npx prisma migrate deploy` (atau `npm run online -- migrasi`) → push `main`
+  (Vercel tidak menjalankan migrasi).
 
 ## Angka patokan (tutup buku September 2026)
 

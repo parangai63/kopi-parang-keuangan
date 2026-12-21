@@ -1,5 +1,5 @@
 // Kelola akun dari terminal (developer). Satu-satunya jalan memulihkan owner yang lupa password.
-// Memakai DATABASE_URL di .env; pastikan menunjuk ke database yang benar.
+// Memakai database lokal di .env. Untuk akun di aplikasi online: `npm run online -- akun <perintah>`.
 //
 //   npm run akun -- daftar                        # lihat semua akun
 //   npm run akun -- siapkan                       # akun lama (PIN) → username dari nama + password sementara

@@ -90,6 +90,14 @@ model Setting {
   /// Nama di kolom tanda tangan laporan; kosong = dicetak titik-titik.
   preparedBy              String   @default("") @map("prepared_by")
   approvedBy              String   @default("") @map("approved_by")
+  /// Sewa otomatis (K5): harga per tahun, dibayar per bulan. 0 = tidak aktif.
+  rentAnnual              BigInt   @default(0) @map("rent_annual")
+  /// Bulan pertama sewa otomatis di tahun buku ini (1–12; 0 = tidak aktif).
+  rentStartMonth          Int      @default(0) @map("rent_start_month")
+  /// Tanggal jatuh tempo tiap bulan (1–31, dipotong ke akhir bulan).
+  rentDueDay              Int      @default(5) @map("rent_due_day")
+  /// Pemilik tempat (tabel parties).
+  rentPartyId             Int?     @map("rent_party_id")
   opsPurchaseTolerancePct Decimal  @default(0.05) @map("ops_purchase_tolerance_pct") @db.Decimal(6, 4)
   opsSalesTolerancePct    Decimal  @default(0.02) @map("ops_sales_tolerance_pct") @db.Decimal(6, 4)
   updatedById             Int?     @map("updated_by")
@@ -221,6 +229,7 @@ model JournalEntry {
   event Event?        @relation(fields: [eventId], references: [id])
   party Party?        @relation(fields: [partyId], references: [id])
   lines JournalLine[]
+  receipt JournalReceipt?
 
   @@index([date])
   @@index([kind, date])
@@ -357,7 +366,7 @@ model TaxFiling {
   @@map("tax_filings")
 }
 
-/// Tiga angka dari Parang-ops, DIKETIK MANUAL saat tutup buku. Tidak ada koneksi otomatis.
+/// Tiga angka dari Parang-ops untuk tutup buku: diketik, atau diambil dari API Parang-ops lalu dicek dan disimpan admin.
 model OpsMonthlyFigure {
   id             Int      @id @default(autoincrement())
   year           Int
@@ -432,4 +441,16 @@ model AuditLog {
   @@index([tableName, recordId])
   @@index([at])
   @@map("audit_logs")
+}
+
+/// Foto nota (K9), gambar JPEG yang sudah dikecilkan di browser, disimpan sebagai data URL seperti Parang-ops.
+/// Tabel sendiri supaya daftar jurnal tidak ikut memuat gambar.
+model JournalReceipt {
+  entryId     Int          @id @map("entry_id")
+  image       String
+  updatedById Int?         @map("updated_by")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+  entry       JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+
+  @@map("journal_receipts")
 }

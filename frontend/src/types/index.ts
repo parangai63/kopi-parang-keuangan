@@ -40,6 +40,11 @@ export interface Settings {
   /** nama di kolom tanda tangan laporan; kosong = titik-titik */
   preparedBy: string;
   approvedBy: string;
+  /** sewa otomatis: harga per tahun (0 = tidak aktif), bulan mulai (0 = tidak aktif), tanggal jatuh tempo, pemilik tempat */
+  rentAnnual: number;
+  rentStartMonth: number;
+  rentDueDay: number;
+  rentPartyId: number | null;
   opsPurchaseTolerancePct: number;
   opsSalesTolerancePct: number;
 }
@@ -180,6 +185,8 @@ export interface LedgerEntry {
   party: string;
   receiptNo: string;
   kind: JournalKind;
+  /** "fixed_asset" = jurnal pembelian dari menu Aset Tetap: diubah/dibatalkan lewat asetnya */
+  sourceType?: string;
   isInventoryAdjustment?: boolean;
 }
 
@@ -189,7 +196,9 @@ export interface JournalPage {
   page: number;
   pageSize: number;
   receiptRequiredFrom: number;
-  rows: (LedgerEntry & { missingReceipt: boolean })[];
+  /** tombol cepat "Bayar sewa"; null = sewa otomatis tidak aktif */
+  rent?: { monthly: number; partyId: number } | null;
+  rows: (LedgerEntry & { missingReceipt: boolean; hasPhoto?: boolean })[];
 }
 
 export interface ProfitLoss {
@@ -442,6 +451,8 @@ export interface AssetSchedule {
   /** akumulasi s.d. bulan tutup buku, termasuk priorAccumulated */
   accumulated: number;
   bookValue: number;
+  /** jurnal pembelian yang dibuat dari form aset (K6); null = tidak ada (dijurnal manual atau alat lama) */
+  purchase?: AssetPurchase | null;
 }
 
 /** Saldo kas menurut aplikasi pada satu tanggal (backend/src/engine/cashBalance.ts). */
@@ -493,6 +504,15 @@ export interface PartyBalanceData {
   rows: PartyBalanceRow[];
 }
 
+export interface AssetPurchase {
+  id: number;
+  voucherNo: string;
+  creditAccountId: number | null;
+  partyId: number | null;
+  receiptNo: string;
+  dueDate: string | null;
+}
+
 export interface AssetList {
   closedMonth: number;
   year: number;
@@ -514,6 +534,16 @@ export interface OpsCheckMonth {
   salesDiff: number | null;
   purchaseFlag: boolean;
   salesFlag: boolean;
+}
+
+/** Angka Parang-ops untuk Tutup Buku. Null = jangan dipakai, alasannya di notes. */
+export interface OpsFiguresFromParangOps {
+  month: number;
+  stockValue: number | null;
+  purchasesTotal: number | null;
+  salesTotal: number | null;
+  purchaseCount: number;
+  notes: string[];
 }
 
 export interface ClosingPreview {

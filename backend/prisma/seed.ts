@@ -1,7 +1,7 @@
 // Seed DATA DUMMY agar aplikasi bisa langsung dijalankan dan dicoba. Semua angka & nama fiktif.
 //
 //   npm run seed               # menolak jika database sudah berisi
-//   SEED_RESET=1 npm run seed  # HAPUS semua data lalu isi ulang (hanya dev/staging!)
+//   SEED_RESET=1 npm run seed  # HAPUS semua data lalu isi ulang (hanya database lokal)
 //
 // Data dibuat deterministik (hasil sama tiap kali) dari 1 Jan 2026 sampai kemarin. Semua bulan sebelum
 // bulan berjalan sudah "ditutup". Bulan berjalan sengaja dibuat belum rapi (setoran belum diisi, selisih
@@ -223,7 +223,8 @@ async function main() {
     ops,
   };
   const R = compute(input);
-  const bad = R.checks.filter((c) => !c.ok);
+  // Cek berlevel "warn" hanya pengingat; data dummy memang sengaja belum rapi di bulan berjalan.
+  const bad = R.checks.filter((c) => !c.ok && c.level !== "warn");
   const cashMonths = R.cashFlow.slice(1).map((c) => c.closing);
   const negCash = (["Kas Tunai", "Kas Bank", "Kas Warung"] as const).filter((n) => R.closingBalance[n] < 0);
   if (bad.length || negCash.length || cashMonths.some((c) => c < 0)) {

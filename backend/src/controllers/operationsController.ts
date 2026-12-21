@@ -50,6 +50,9 @@ export async function getJournal(req: Request, res: Response) {
 export async function getJournalById(req: Request, res: Response) {
   res.json(await journal.getJournal(intParam(req.params.id, "ID")));
 }
+export async function getJournalPhoto(req: Request, res: Response) {
+  res.json(await journal.getJournalPhoto(intParam(req.params.id, "ID")));
+}
 export async function postJournal(req: Request, res: Response) {
   res.status(201).json(await journal.createJournal(req.user!, req.body ?? {}));
 }

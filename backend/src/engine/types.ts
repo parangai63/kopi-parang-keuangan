@@ -2,6 +2,8 @@
 // bisa diuji langsung terhadap angka patokan Excel v2 (scripts/check-patokan.ts).
 // Semua nominal = number berisi integer Rupiah. Akun dirujuk dengan NAMA (unik).
 
+import type { OpenPayable } from "./payableSource";
+
 export type AccountGroup = "ASET" | "LIABILITAS" | "EKUITAS" | "PENDAPATAN" | "BEBAN";
 export type NormalSide = "D" | "K";
 export type CashCategory = "KAS" | "OPERASI" | "INVESTASI" | "PENDANAAN" | "NONKAS";
@@ -20,7 +22,11 @@ export interface EngineSettings {
   cashDiffThreshold: number;
   opsPurchaseTolerancePct: number;
   opsSalesTolerancePct: number;
+  /** Sewa otomatis (engine/rent.ts). Kosong = tidak aktif. */
+  rent?: { annual: number; startMonth: number; dueDay: number; party: string; through: string };
 }
+
+export type { OpenPayable };
 
 export interface EngineAccount {
   code: string;
@@ -82,6 +88,11 @@ export interface EngineJournal {
   receiptNo: string;
   /** jatuh tempo utang/piutang; tidak dipakai mesin laporan (lihat partyBalance.ts) */
   dueDate?: string | null;
+  /** jurnal umum yang dibuat dari modul lain, mis. "fixed_asset" + id aset; tidak dipakai rumus */
+  sourceType?: string;
+  sourceRef?: string;
+  /** dicatat sebelum aturan pelunasan per asal tagihan (K10): pelunasannya tetap di baris arus kas akun utang itu */
+  legacyCashFlow?: boolean;
 }
 
 export interface EngineAsset {
@@ -112,6 +123,8 @@ export interface EngineInput {
   assets: EngineAsset[];
   taxFilings: Record<number, EngineTaxFiling>;
   ops: Record<number, EngineOpsFigure>;
+  /** Utang Usaha yang belum lunas dari tahun buku sebelumnya, untuk baris arus kas pelunasannya */
+  openPayables?: OpenPayable[];
 }
 
 // ---------- output ----------
@@ -174,6 +187,7 @@ export interface LedgerEntry {
   sourceType?: string;
   sourceRef?: string;
   isInventoryAdjustment?: boolean;
+  legacyCashFlow?: boolean;
 }
 
 export interface AssetSchedule {
@@ -338,6 +352,8 @@ export interface EngineResult {
   profitLossTotal: ProfitLoss;
   balanceSheet: { opening: BalanceSheet; closing: BalanceSheet };
   cashFlowLines: Record<string, number[]>;
+  /** Utang Usaha yang belum lunas di akhir data, dibawa ke tahun berikutnya */
+  openPayables: OpenPayable[];
   cashFlow: CashFlowMonth[]; // index 1–closedMonth
   cashLedgerTotal: number;
   equity: EquityMonth[]; // index 1–closedMonth

@@ -1,7 +1,7 @@
 // Endpoint per modul. Satu file karena tiap modul hanya beberapa baris.
 import { api, apiDownload, qs } from "./client";
 import type {
-  Account, AssetList, AuditRow, BalanceSheetReport, CashFlowReport, ClosingPreview, DailyDay, DailyMonth,
+  Account, AssetList, OpsFiguresFromParangOps, AuditRow, BalanceSheetReport, CashFlowReport, ClosingPreview, DailyDay, DailyMonth,
   Dashboard, EquityReport, EventItem, EventResult, GeneralLedgerReport, JournalPage, KasirOverview, Me, NoteSection, NotesReport, OpeningDetail, Party, PartyBalanceData, ReconciliationPageData,
   ProfitLossReport, Provisional, SalesRecapReport, Settings, TaxReport, TrialBalanceRow, UserRow,
 } from "../types";
@@ -40,7 +40,12 @@ export interface JournalInput {
   dueDate?: string;
   eventId: number | "";
   partyId: number | "";
+  /** jurnal multi-baris: sebagian nominal dari/ke akun lain di satu sisi; akun utama mendapat sisanya */
+  splits?: JournalSplit[];
+  /** foto nota: tidak dikirim = tidak diubah, null = dihapus, data URL = foto baru */
+  receiptPhoto?: string | null;
 }
+export interface JournalSplit { side: "D" | "K"; accountId: number | ""; amount: number | null }
 
 /** Bentuk GET /journal/:id (journalService.getJournal). */
 export interface JournalDetail {
@@ -56,12 +61,15 @@ export interface JournalDetail {
   dueDate: string | null;
   eventId: number | null;
   partyId: number | null;
+  splits: { side: "D" | "K"; accountId: number; amount: number }[];
+  hasPhoto: boolean;
 }
 
 export const journalApi = {
   list: (f: { q?: string; month?: number | ""; account?: string; event?: string; kind?: string; receipt?: string; page?: number; pageSize?: number }) =>
     api<JournalPage>(`/journal${qs(f)}`),
   get: (id: number) => api<JournalDetail>(`/journal/${id}`),
+  photo: (id: number) => api<{ image: string; updatedAt: string }>(`/journal/${id}/photo`),
   create: (body: JournalInput) => api<{ id: number; voucherNo: string }>("/journal", { method: "POST", body: clean(body) }),
   /** Beberapa jurnal sekaligus: tersimpan semua atau tidak sama sekali. */
   createMany: (entries: JournalInput[]) =>
@@ -73,7 +81,10 @@ export const journalApi = {
     api<{ warnings: string[] }>("/journal/precheck", { method: "POST", body: { entry: clean(body), editId: editId ?? null } }),
 };
 
-const clean = (b: JournalInput) => ({ ...b, dueDate: b.dueDate || null, eventId: b.eventId || null, partyId: b.partyId || null });
+const clean = (b: JournalInput) => ({
+  ...b, dueDate: b.dueDate || null, eventId: b.eventId || null, partyId: b.partyId || null,
+  splits: (b.splits ?? []).filter((x) => x.accountId || x.amount),
+});
 
 /** Utang & piutang per pihak per tanggal (hanya baca). */
 export const partyBalanceApi = {
@@ -88,11 +99,14 @@ export const reconciliationApi = {
   void: (id: number) => api<Id>(`/cash-reconciliations/${id}/void`, { method: "POST" }),
 };
 
+/** Dibayar dari akun mana; null = tanpa jurnal pembelian. */
+export type AssetPayment = { creditAccountId: number; partyId: number | null; receiptNo: string; dueDate: string | null } | null;
+type AssetBody = { name: string; acquiredOn: string; cost: number | null; usefulLifeYears: number; payment?: AssetPayment };
 export const assetApi = {
   list: () => api<AssetList>("/assets"),
-  create: (body: { name: string; acquiredOn: string; cost: number | null; usefulLifeYears: number }) =>
+  create: (body: AssetBody) =>
     api<Id>("/assets", { method: "POST", body }),
-  update: (id: number, body: { name: string; acquiredOn: string; cost: number | null; usefulLifeYears: number }) =>
+  update: (id: number, body: AssetBody) =>
     api<Id>(`/assets/${id}`, { method: "PUT", body }),
   void: (id: number) => api<Id>(`/assets/${id}/void`, { method: "POST" }),
 };
@@ -161,6 +175,8 @@ export const closingApi = {
     api<Id>(`/closing/tax-filing/${month}`, { method: "PUT", body }),
   saveOps: (month: number, body: { stockValue: number | null; purchasesTotal: number | null; salesTotal: number | null; note?: string }) =>
     api<Id>(`/closing/ops-figures/${month}`, { method: "PUT", body }),
+  /** Hanya mengambil angka dari Parang-ops untuk mengisi form; tidak menyimpan. */
+  fromParangOps: (month: number) => api<OpsFiguresFromParangOps>(`/closing/ops-figures/${month}/parang-ops`),
   close: (body: { ackRecurring: boolean; ackNotOkDays: boolean; ackZeroStock?: boolean }) =>
     api<{ month: number; checks: { label: string; ok: boolean }[] }>("/closing/close", { method: "POST", body }),
   reopen: () => api<{ month: number }>("/closing/reopen", { method: "POST" }),

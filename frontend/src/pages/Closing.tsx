@@ -30,6 +30,8 @@ export default function ClosingPage() {
   const [ack, setAck] = useState({ days: false, recurring: false, zeroStock: false });
   const [tax, setTax] = useState<{ reportedRevenue: number | null; pbjtPaid: number | null }>({ reportedRevenue: null, pbjtPaid: null });
   const [ops, setOps] = useState<{ stockValue: number | null; purchasesTotal: number | null; salesTotal: number | null }>({ stockValue: null, purchasesTotal: null, salesTotal: null });
+  /** Penjelasan dari "Ambil dari Parang-ops"; null = angka belum diambil. */
+  const [opsNotes, setOpsNotes] = useState<string[] | null>(null);
   const [confirmReopen, setConfirmReopen] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -37,6 +39,7 @@ export default function ClosingPage() {
     if (!p) return;
     setTax({ reportedRevenue: p.taxFiling?.reportedRevenue ?? null, pbjtPaid: p.taxFiling?.pbjtPaid ?? null });
     setOps({ stockValue: p.opsFigures?.stockValue ?? null, purchasesTotal: p.opsFigures?.purchasesTotal ?? null, salesTotal: p.opsFigures?.salesTotal ?? null });
+    setOpsNotes(null);
   }, [p]);
 
   if (loading) return <><PageHeader title="Tutup buku" /><Loading /></>;
@@ -101,6 +104,21 @@ export default function ClosingPage() {
   const m = p.nextMonth;
   const nm = BULAN[m - 1];
   const days = p.notOkDays ?? [];
+
+  /** Mengisi form saja. Admin tetap mengecek lalu menekan Simpan. */
+  const fetchFromParangOps = async () => {
+    setBusy(true);
+    try {
+      const r = await closingApi.fromParangOps(m);
+      setOps({ stockValue: r.stockValue, purchasesTotal: r.purchasesTotal, salesTotal: r.salesTotal });
+      setOpsNotes(r.notes);
+      toast(`Angka Parang-ops ${nm} terisi. Cek, lalu tekan Simpan.`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Gagal mengambil dari Parang-ops.", "error");
+    } finally {
+      setBusy(false);
+    }
+  };
   const oc = p.opsCheck!;
   const opsSaved = p.opsFigures != null;
   const ackDays = !days.length || ack.days;
@@ -155,9 +173,17 @@ export default function ClosingPage() {
                 <div className="btns"><button className="btn ghost" type="submit" disabled={busy}>Simpan data SSPD</button></div>
               </form>
             </Step>
-            <Step title="Salin 3 angka dari Parang-ops">
-              <p className="note">Ambil setelah stok opname dan adjustment di Parang-ops selesai. Aplikasi ini tidak terhubung ke Parang-ops, jadi angkanya diketik.</p>
-              <form className="f" style={{ marginTop: 8 }} onSubmit={(e: FormEvent) => { e.preventDefault(); run(() => closingApi.saveOps(m, ops), `Angka Parang-ops ${nm} tersimpan.`); }}>
+            <Step title="Isi 3 angka dari Parang-ops">
+              <p className="note">Ambil setelah stok opname dan adjustment di Parang-ops selesai. Tombol di bawah hanya mengisi form: cek angkanya, koreksi bila perlu, lalu simpan.</p>
+              <div className="btns" style={{ marginTop: 8 }}>
+                <button className="btn ghost" type="button" disabled={busy} onClick={fetchFromParangOps}>Ambil dari Parang-ops</button>
+              </div>
+              {opsNotes && opsNotes.length > 0 && (
+                <ul className="note warn-text" style={{ marginTop: 8, paddingLeft: 18 }}>
+                  {opsNotes.map((n) => <li key={n}>{n}</li>)}
+                </ul>
+              )}
+              <form className="f" style={{ marginTop: 8 }} onSubmit={(e: FormEvent) => { e.preventDefault(); run(() => closingApi.saveOps(m, { ...ops, ...(opsNotes ? { note: "Diambil dari Parang-ops, dicek sebelum disimpan" } : {}) }), `Angka Parang-ops ${nm} tersimpan.`); }}>
                 <fieldset>
                   <Field label="Nilai stok akhir (wajib)"><MoneyInput value={ops.stockValue} onChange={(v) => setOps({ ...ops, stockValue: v })} /></Field>
                   <Field label="Total pembelian (wajib)"><MoneyInput value={ops.purchasesTotal} onChange={(v) => setOps({ ...ops, purchasesTotal: v })} /></Field>

@@ -15,6 +15,7 @@ import { decToNum, toNum, toNum0 } from "../utils/money";
 import { HttpError } from "../utils/httpError";
 import { loadEngineInput } from "./ledgerService";
 import { BackupCapacityError, BackupYearMeta, buildYearWorkbook } from "./backupExcel/buildWorkbook";
+import { journalPairs } from "../utils/journalPairs";
 
 const TEMPLATE_PATH = path.resolve(__dirname, "../../templates/laporan-keuangan-v2.xlsx");
 
@@ -64,15 +65,11 @@ async function yearMeta(s: Setting, firstYear: number, generatedAt: string): Pro
       log: e.eventNotes.map((n) => ({ date: wib(n.createdAt), note: n.note })),
     })),
     parties: parties.map((p) => ({ name: p.name, type: p.type, isActive: p.isActive, monthlyInstallment: toNum(p.monthlyInstallment) })),
-    journalLog: journals.map((j) => {
-      const debit = j.lines.find((l) => l.debit > 0n);
-      const credit = j.lines.find((l) => l.credit > 0n);
-      return {
-        voucherNo: j.voucherNo, date: toISODate(j.date), receiptNo: j.receiptNo ?? "", dueDate: j.dueDate ? toISODate(j.dueDate) : null, voidedAt: j.voidedAt ? wib(j.voidedAt) : null,
-        debit: debit?.account.name ?? "", credit: credit?.account.name ?? "", amount: toNum0(debit?.debit ?? credit?.credit),
-        description: j.description, event: j.event?.name ?? "", party: j.party?.name ?? "",
-      };
-    }),
+    journalLog: journals.flatMap((j) => journalPairs(j.voucherNo, j.lines).map((p) => ({
+      voucherNo: j.voucherNo, date: toISODate(j.date), receiptNo: j.receiptNo ?? "", dueDate: j.dueDate ? toISODate(j.dueDate) : null, voidedAt: j.voidedAt ? wib(j.voidedAt) : null,
+      debit: p.debit.name, credit: p.credit.name, amount: toNum0(p.amount),
+      description: j.description, event: j.event?.name ?? "", party: j.party?.name ?? "",
+    }))),
     voidedAssets: voidedAssets.map((a) => ({
       name: a.name, acquiredOn: toISODate(a.acquiredOn), cost: toNum0(a.cost), usefulLifeYears: a.usefulLifeYears, voidedAt: wib(a.voidedAt!),
     })),

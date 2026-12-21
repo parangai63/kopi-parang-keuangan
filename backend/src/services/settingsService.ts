@@ -78,6 +78,10 @@ export function serializeSettings(s: Setting) {
     receiptRequiredFrom: toNum0(s.receiptRequiredFrom),
     preparedBy: s.preparedBy,
     approvedBy: s.approvedBy,
+    rentAnnual: toNum0(s.rentAnnual),
+    rentStartMonth: s.rentStartMonth,
+    rentDueDay: s.rentDueDay,
+    rentPartyId: s.rentPartyId,
     opsPurchaseTolerancePct: decToNum(s.opsPurchaseTolerancePct),
     opsSalesTolerancePct: decToNum(s.opsSalesTolerancePct),
   };

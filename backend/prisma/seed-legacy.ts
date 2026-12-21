@@ -3,7 +3,7 @@
 //
 //   npm run seed:legacy                         # file default: KOPI_PARANG_LAPORAN_KEUANGAN_2026_v2.xlsx di root repo
 //   npm run seed:legacy -- path/ke/file.xlsx    # file lain
-//   SEED_RESET=1 npm run seed:legacy            # HAPUS semua data lalu isi ulang (hanya dev/staging!)
+//   SEED_RESET=1 npm run seed:legacy            # HAPUS semua data lalu isi ulang (hanya database lokal)
 //
 // Sebelum menulis ke database, hasil impor dihitung mesin dan dicocokkan dengan sheet MUTASI
 // (saldo tiap akun per bulan). Jika ada selisih, seed dibatalkan.

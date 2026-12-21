@@ -2,12 +2,20 @@ import { Prisma, Setting } from "@prisma/client";
 import prisma from "../prismaClient";
 import { BULAN, carryForwardOpening, compute } from "../engine/engine";
 import { computeProvisional, Provisional } from "../engine/provisional";
-import { EngineInput, EngineResult } from "../engine/types";
+import { EngineInput, EngineResult, OpenPayable } from "../engine/types";
 import { fromISODate, monthOf, toISODate, todayJakarta, yearOf } from "../utils/dates";
 import { badRequest } from "../utils/httpError";
 import { toNum, toNum0 } from "../utils/money";
 import { getActiveSettings, getFirstFiscalYear, getSettingsForYear, toEngineSettings } from "./settingsService";
 import { dailyInclude, toEngineDay } from "./dailyMapping";
+import { journalPairs } from "../utils/journalPairs";
+import { RENT_CREDIT, RENT_DEBIT } from "../engine/rent";
+
+/**
+ * K10 (pelunasan Utang Usaha mengikuti asal tagihannya) hanya untuk jurnal yang dicatat sejak rilisnya, supaya
+ * baris arus kas laporan yang sudah ada tidak bergeser (keputusan 20 Des 2026).
+ */
+export const CASH_FLOW_BY_SOURCE_FROM = new Date("2026-12-20T00:30:52Z");
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -21,6 +29,17 @@ type Db = Prisma.TransactionClient | typeof prisma;
  * Volume per tahun kecil (±1.500 jurnal, 365 hari), jadi dihitung di memori
  * server; target spesifikasi "5.000 jurnal < 2 detik" tetap terpenuhi.
  */
+/** Sewa otomatis aktif bila harga, bulan mulai, pihak, dan kedua akunnya ada. Tagihan dibuat s.d. hari ini (WIB). */
+async function rentSettings(db: Db, s: Setting, accounts: { name: string; isActive: boolean }[]) {
+  if (s.rentAnnual <= 0n || s.rentStartMonth < 1 || !s.rentPartyId) return {};
+  if (![RENT_DEBIT, RENT_CREDIT].every((n) => accounts.some((a) => a.name === n))) return {};
+  const party = await db.party.findUnique({ where: { id: s.rentPartyId } });
+  if (!party) return {};
+  return {
+    rent: { annual: toNum0(s.rentAnnual), startMonth: s.rentStartMonth, dueDay: s.rentDueDay, party: party.name, through: todayJakarta() },
+  };
+}
+
 export async function loadEngineInput(db: Db = prisma, settingsArg?: Setting, closedMonthOverride?: number): Promise<EngineInput> {
   const s = settingsArg ?? (await getActiveSettings(db));
   const Y = s.fiscalYear;
@@ -48,7 +67,7 @@ export async function loadEngineInput(db: Db = prisma, settingsArg?: Setting, cl
   ]);
 
   return {
-    settings: { ...toEngineSettings(s, closedMonthOverride), firstYear },
+    settings: { ...toEngineSettings(s, closedMonthOverride), firstYear, ...(await rentSettings(db, s, accounts)) },
     accounts: accounts.map((a) => ({
       code: a.code,
       name: a.name,
@@ -57,31 +76,26 @@ export async function loadEngineInput(db: Db = prisma, settingsArg?: Setting, cl
       cashCategory: a.cashCategory,
       cashFlowLine: a.cashFlowLine,
       // Tahun pertama: saldo awal yang diinput di Daftar Akun. Tahun berikutnya: saldo akhir tahun sebelumnya.
-      openingBalance: opening ? opening[a.name] ?? 0 : toNum0(a.openingBalance),
+      openingBalance: opening ? opening.balances[a.name] ?? 0 : toNum0(a.openingBalance),
     })),
     // Tanggal per shift masuk sebagai gabungan kedua shift (+ rincian shift untuk calcDay).
     daily: daily.map((d) => toEngineDay(toISODate(d.date), d)),
-    journal: entries.map((e) => {
-      const debitLine = e.lines.find((l) => l.debit > 0n);
-      const creditLine = e.lines.find((l) => l.credit > 0n);
-      if (!debitLine || !creditLine || e.lines.length !== 2) {
-        // Jurnal majemuk belum didukung form maupun mesin hitung.
-        throw new Error(`Jurnal ${e.voucherNo} harus tepat 1 baris debet dan 1 baris kredit.`);
-      }
-      return {
+    // Jurnal multi-baris dipecah menjadi beberapa pasangan debet–kredit dengan nomor bukti yang sama.
+    journal: entries.flatMap((e) => journalPairs(e.voucherNo, e.lines).map((p) => ({
         id: e.id,
         voucherNo: e.voucherNo,
         date: toISODate(e.date),
-        debit: debitLine.account.name,
-        credit: creditLine.account.name,
-        amount: toNum0(debitLine.debit),
+        debit: p.debit.name,
+        credit: p.credit.name,
+        amount: toNum0(p.amount),
         description: e.description,
         event: e.event?.name ?? "",
         party: e.party?.name ?? "",
         receiptNo: e.receiptNo ?? "",
         dueDate: e.dueDate ? toISODate(e.dueDate) : null,
-      };
-    }),
+        ...(e.sourceType ? { sourceType: e.sourceType, sourceRef: e.sourceRef ?? "" } : {}),
+        ...(e.createdAt < CASH_FLOW_BY_SOURCE_FROM ? { legacyCashFlow: true } : {}),
+      }))),
     assets: assets.map((a) => ({
       id: a.id,
       name: a.name,
@@ -98,6 +112,7 @@ export async function loadEngineInput(db: Db = prisma, settingsArg?: Setting, cl
         { stockValue: toNum(o.stockValue), purchasesTotal: toNum(o.purchasesTotal), salesTotal: toNum(o.salesTotal) },
       ]),
     ),
+    openPayables: opening?.openPayables,
   };
 }
 
@@ -107,11 +122,11 @@ export async function loadEngineInput(db: Db = prisma, settingsArg?: Setting, cl
  * Tahun Y−1 dihitung s.d. Desember walau belum semua bulannya ditutup: selama itu saldo awal Y bersifat sementara,
  * dan bulan di tahun Y tidak bisa ditutup sebelum Desember Y−1 ditutup (closingService).
  */
-export async function openingFromPreviousYear(db: Db, year: number): Promise<Record<string, number>> {
+export async function openingFromPreviousYear(db: Db, year: number): Promise<{ balances: Record<string, number>; openPayables: OpenPayable[] }> {
   const prev = await getSettingsForYear(year - 1, db);
   if (!prev) throw new Error(`Tahun buku ${year - 1} tidak ditemukan; saldo awal ${year} tidak bisa dihitung.`);
   const { result } = await computeLedger(db, { settings: prev, closedMonth: 12 });
-  return carryForwardOpening(result);
+  return { balances: carryForwardOpening(result), openPayables: result.openPayables };
 }
 
 /** Hitung semua laporan untuk tahun buku aktif. */

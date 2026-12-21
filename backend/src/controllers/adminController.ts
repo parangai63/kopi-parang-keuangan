@@ -7,7 +7,9 @@ import * as reset from "../services/resetService";
 import { clearSession, issueSession } from "../middleware/auth";
 import { getActiveSettings, serializeSettings } from "../services/settingsService";
 import { logAudit } from "../services/auditService";
-import { badRequest } from "../utils/httpError";
+import { Setting } from "@prisma/client";
+import { BULAN } from "../engine/engine";
+import { badRequest, locked } from "../utils/httpError";
 import { parseAmount } from "../utils/money";
 
 const intParam = (v: unknown, name: string) => {
@@ -80,6 +82,35 @@ const RATIO_FIELDS = [
   "opsPurchaseTolerancePct", "opsSalesTolerancePct",
 ] as const;
 
+/**
+ * Sewa otomatis (K5). Tagihan sewa bulan yang sudah ditutup tidak boleh ikut berubah, jadi:
+ * bulan mulai harus sesudah bulan tutup buku, dan pengaturan yang sudah menagih bulan tertutup terkunci.
+ */
+async function rentSettingsInput(before: Setting, b: Record<string, unknown>) {
+  const keys = ["rentAnnual", "rentStartMonth", "rentDueDay", "rentPartyId"] as const;
+  if (keys.every((k) => b[k] === undefined)) return {};
+  const annual = b.rentAnnual === undefined ? before.rentAnnual : parseAmount(b.rentAnnual, "Harga sewa per tahun")!;
+  const start = b.rentStartMonth === undefined ? before.rentStartMonth : Number(b.rentStartMonth);
+  const dueDay = b.rentDueDay === undefined ? before.rentDueDay : Number(b.rentDueDay);
+  const partyId = b.rentPartyId === undefined ? before.rentPartyId : b.rentPartyId ? Number(b.rentPartyId) : null;
+  const changed = annual !== before.rentAnnual || start !== before.rentStartMonth || dueDay !== before.rentDueDay || partyId !== before.rentPartyId;
+  if (!changed) return {};
+  if (!Number.isInteger(start) || start < 0 || start > 12) throw badRequest("Bulan mulai sewa harus 1–12 (0 = tidak aktif).");
+  if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) throw badRequest("Tanggal jatuh tempo sewa harus 1–31.");
+  const wasBilling = before.rentAnnual > 0n && before.rentStartMonth >= 1 && before.rentStartMonth <= before.closedMonth;
+  if (wasBilling) {
+    throw locked(`Sewa sudah ditagih di bulan yang ditutup (mulai ${BULAN[before.rentStartMonth - 1]}). Untuk mengubahnya, owner harus membuka kembali bulan itu, atau ubah di tahun buku berikutnya.`);
+  }
+  const active = annual > 0n && start > 0;
+  if (active) {
+    if (start <= before.closedMonth) throw locked(`Bulan ${BULAN[start - 1]} ${before.fiscalYear} sudah ditutup. Pilih bulan mulai sesudah bulan tutup buku.`);
+    if (!partyId) throw badRequest("Pilih pemilik tempat (pihak) supaya tagihan sewa tercatat atas namanya.");
+    const party = await prisma.party.findUnique({ where: { id: partyId } });
+    if (!party) throw badRequest("Pihak pemilik tempat tidak ditemukan.");
+  }
+  return { rentAnnual: annual, rentStartMonth: start, rentDueDay: dueDay, rentPartyId: partyId };
+}
+
 /** closedMonth TIDAK bisa diubah di sini — hanya lewat wizard Tutup Buku / buka kembali. */
 export async function putSettings(req: Request, res: Response) {
   const before = await getActiveSettings();
@@ -106,6 +137,7 @@ export async function putSettings(req: Request, res: Response) {
     if (name.length > 60) throw badRequest("Nama penanda tangan maksimal 60 huruf.");
     data[f] = name;
   }
+  Object.assign(data, await rentSettingsInput(before, b));
   const after = await prisma.setting.update({ where: { id: before.id }, data: { ...data, updatedById: req.user!.id } });
   await logAudit(prisma, { userId: req.user!.id, tableName: "settings", recordId: after.id, action: "UPDATE", before, after });
   res.json(serializeSettings(after));

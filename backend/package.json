@@ -18,6 +18,7 @@
     "check:patokan": "ts-node --transpile-only scripts/check-patokan.ts",
     "seed:legacy": "ts-node --transpile-only prisma/seed-legacy.ts",
     "akun": "ts-node --transpile-only scripts/akun.ts",
+    "online": "ts-node --transpile-only scripts/online.ts",
     "check:backup": "ts-node --transpile-only scripts/check-backup-excel.ts"
   },
   "prisma": {

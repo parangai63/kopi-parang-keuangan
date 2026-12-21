@@ -2,6 +2,8 @@
 // Port 1:1 dari prototype/engine.js; rumus resmi ada di docs/SPESIFIKASI.md
 // bagian "Logika perhitungan". Kalau mengubah file ini, WAJIB jalankan
 // `npm run check:patokan` (backend) sampai semua angka cocok.
+import { tracePayables } from "./payableSource";
+import { rentAccruals } from "./rent";
 import {
   AssetSchedule,
   BalanceSheet,
@@ -299,6 +301,14 @@ export function compute(input: EngineInput): EngineResult {
     push(ACC.COMPLIMENT, ACC.PIUTANG_CAFE, o.compliment, `Compliment bulan ${nm}`, "daily_sales", `${ym}:compliment`);
     push(ACC.PRIVE, ACC.PIUTANG_CAFE, o.ownerBill, `Bill owner bulan ${nm}`, "daily_sales", `${ym}:owner_bill`, "OTOMATIS", "Bill Owner");
     push(ACC.PENYUSUTAN, ACC.AKUM_PENYUSUTAN, depreciation(m), `Penyusutan peralatan bulan ${nm}`, "depreciation", ym);
+    for (const r of rentAccruals(settings).filter((x) => x.sourceRef === ym)) {
+      // Bertanggal 1 (bukan akhir bulan) supaya pembayaran kapan pun di bulan itu memotong tagihan ini.
+      seq++;
+      auto.push({
+        voucherNo: `AUTO-${ym}-${pad2(seq)}`, date: r.date, month: m, year: Y, debit: r.debit, credit: r.credit, amount: r.amount,
+        description: r.description, event: "", party: r.party, receiptNo: "", kind: "OTOMATIS", sourceType: "rent", sourceRef: ym,
+      });
+    }
     if (settings.accruePbjt && m <= BLN) {
       push(ACC.PAJAK_RESTORAN, ACC.UTANG_PBJT, Math.max(0, pbjt(m).underpaid), `Estimasi PBJT kurang bayar bulan ${nm}`, "pbjt", ym, "PENYESUAIAN");
     }
@@ -308,6 +318,8 @@ export function compute(input: EngineInput): EngineResult {
     id: j.id, voucherNo: j.voucherNo, date: j.date, month: +j.date.slice(5, 7), year: +j.date.slice(0, 4),
     debit: j.debit, credit: j.credit, amount: j.amount, description: j.description,
     event: j.event, party: j.party, receiptNo: j.receiptNo, kind: "UMUM",
+    ...(j.sourceType ? { sourceType: j.sourceType, sourceRef: j.sourceRef } : {}),
+    ...(j.legacyCashFlow ? { legacyCashFlow: true } : {}),
   }));
 
   // Jurnal 9: penyesuaian persediaan dari nilai stok akhir Parang-ops. Hanya untuk bulan yang
@@ -475,50 +487,27 @@ export function compute(input: EngineInput): EngineResult {
     });
     return out;
   };
-  // Utang usaha: pelunasan memotong pembelian kredit paling lama dulu per pihak, sama seperti menu Utang & Piutang.
-  // Pelunasan tanpa pembelian kredit di tahun ini (utang dari saldo awal) dianggap utang bahan baku.
-  const payableLines = new Map<LedgerEntry, Map<string, number>>();
-  const bills = new Map<string, { line: string; left: number }[]>();
-  const payableJournals = all
-    .filter((j) => (j.debit === ACC.UTANG_USAHA) !== (j.credit === ACC.UTANG_USAHA))
-    .sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : Number(x.debit === ACC.UTANG_USAHA) - Number(y.debit === ACC.UTANG_USAHA)));
-  for (const j of payableJournals) {
-    const queue = bills.get(j.party) ?? [];
-    bills.set(j.party, queue);
-    if (j.credit === ACC.UTANG_USAHA) {
-      if (A[j.debit].cashCategory === "KAS") continue;
-      const lines = j.debit === ACC.DIBAYAR_DIMUKA
-        ? splitPrepaid(j.party, j.amount)
-        : new Map([[A[j.debit].cashFlowLine ?? "OP6", j.amount]]);
-      for (const [line, left] of lines) queue.push({ line, left });
-      continue;
-    }
-    const used = new Map<string, number>();
-    let left = j.amount;
-    while (left > 0 && queue.length) {
-      const take = Math.min(left, queue[0].left);
-      addTo(used, queue[0].line, take);
-      left -= take;
-      queue[0].left -= take;
-      if (queue[0].left <= 0) queue.shift();
-    }
-    if (left > 0) addTo(used, "OP3", left);
-    payableLines.set(j, used);
-  }
+  const addToLine = (line: string | null, month: number, effect: number) => {
+    if (line && cashFlowLines[line]) cashFlowLines[line][month] += effect;
+  };
+  const payables = tracePayables(all, ACC.UTANG_USAHA, input.openPayables);
   for (const j of all) {
     const ce = cashEffect(j);
     if (!ce) continue;
     if (ce.counter === ACC.PAJAK_RESTORAN) taxPaidPerJournal[j.month] -= ce.effect;
     if (j.month > BLN) continue;
-    const split = ce.effect >= 0 ? undefined
-      : ce.counter === ACC.UTANG_USAHA ? payableLines.get(j)
-      : ce.counter === ACC.DIBAYAR_DIMUKA ? splitPrepaid(j.party, j.amount) : undefined;
-    if (split) {
-      for (const [line, v] of split) if (cashFlowLines[line]) cashFlowLines[line][j.month] -= v;
-      continue;
+    const ownLine = A[ce.counter].cashFlowLine;
+    // Jurnal lama (legacyCashFlow) tidak dipindah barisnya; tagihannya tetap dikurangi supaya urutan FIFO benar.
+    const parts = j.legacyCashFlow || ce.effect >= 0 ? []
+      : ce.counter === ACC.DIBAYAR_DIMUKA ? [{ source: ACC.DIBAYAR_DIMUKA as string, amount: j.amount }]
+      : payables.paid.get(j) ?? [];
+    let rest = ce.effect;
+    for (const p of parts) {
+      rest += p.amount;
+      if (p.source === ACC.DIBAYAR_DIMUKA) for (const [line, v] of splitPrepaid(j.party, p.amount)) addToLine(line, j.month, -v);
+      else addToLine(A[p.source]?.cashFlowLine ?? ownLine, j.month, -p.amount);
     }
-    const line = A[ce.counter].cashFlowLine;
-    if (line && cashFlowLines[line]) cashFlowLines[line][j.month] += ce.effect;
+    addToLine(ownLine, j.month, rest);
   }
   const cashAccounts = acc.filter((a) => a.cashCategory === "KAS").map((a) => a.name);
   const cashOpening = cashAccounts.reduce((s, n) => s + sob(n), 0);
@@ -655,7 +644,7 @@ export function compute(input: EngineInput): EngineResult {
   return {
     year: Y, closedMonth: BLN, accounts: acc, days, months, assets, autoJournal: auto, manualJournal: manual,
     allJournal: all, mutations, signedOpening, closingBalance, profitLoss, profitLossTotal, balanceSheet: neraca,
-    cashFlowLines, cashFlow, cashLedgerTotal, equity, trialBalance, events, tax, opsCheck, checks,
+    cashFlowLines, openPayables: payables.open, cashFlow, cashLedgerTotal, equity, trialBalance, events, tax, opsCheck, checks,
     netRevenuePerOpenDay: openDays ? netYtd / openDays : 0,
     avgTicket: trxYtd ? netYtd / trxYtd : 0,
   };

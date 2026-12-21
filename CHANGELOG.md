@@ -1,5 +1,52 @@
 # Perubahan
 
+## 21 Desember 2026: branch `owner` (perubahan owner digabung dengan `main`)
+
+- Arus kas memakai penelusuran asal tagihan dari `main`; pembayaran **Beban Dibayar di Muka** tetap mengikuti beban amortisasinya.
+  Keduanya hanya untuk jurnal yang dicatat sejak rilis 20 Des 2026, jadi laporan lama tidak bergeser.
+- Wajib pihak dan peringatan sebelum simpan kini membaca semua baris jurnal multi-baris.
+- **Perlu migrasi** `20261220000000_installment_and_signers` sebelum branch ini dipakai di database asli.
+
+## 21 Desember 2026: sewa otomatis
+
+- Pengaturan baru **Sewa otomatis**: harga sewa per tahun, mulai bulan, tanggal jatuh tempo, pemilik tempat. Setiap tanggal 1
+  aplikasi mencatat Biaya Sewa Tempat (1/12 harga tahunan) sebagai utang ke pemilik tempat, jadi laba bulanan rata.
+- Tombol cepat **Bayar sewa** di Jurnal untuk melunasinya; tunggakan tampil di Utang & Piutang, pembayarannya di baris sewa Arus Kas.
+- Bulan yang sudah ditutup tidak berubah; tanpa pengaturan sewa tidak ada yang berubah. `engine` berubah (angka patokan tetap).
+- **Perlu migrasi** `20261222000000_rent_schedule` (menambah 4 kolom di `settings`, nilai awal = tidak aktif).
+
+## 21 Desember 2026: foto nota
+
+- Form Jurnal punya isian **Foto nota** (bisa langsung dari kamera HP). Foto dikecilkan di browser lalu disimpan di database,
+  sama seperti Parang-ops. Di daftar Jurnal ada ikon kamera untuk membukanya.
+- Nota wajib kini terpenuhi oleh nomor nota **atau** foto nota. Data lama tidak berubah.
+- **Perlu migrasi** `20261221000000_journal_receipts` (menambah tabel `journal_receipts` saja).
+
+## 20 Desember 2026: terhubung dengan Parang-ops
+
+- **Tutup Buku** punya tombol **Ambil dari Parang-ops**: nilai stok akhir, total pembelian, dan penjualan Majoo terisi
+  dari Parang-ops. Form hanya diisi; admin mengecek lalu menyimpan seperti biasa. Nilai stok dikosongkan bila Parang-ops
+  tidak menyimpan nilai akhir bulan itu, dan penjualan dikosongkan bila impor Majoo belum mencakup semua hari.
+- Endpoint baru `GET /api/integration/revenue` untuk kartu **Food Cost %** di Dashboard Owner Parang-ops: pendapatan
+  bersih per rentang tanggal, sama dengan Laba Rugi untuk satu bulan penuh. Baca saja, dengan kunci rahasia.
+- Perlu tiga variabel di Vercel: `KPK_INTEGRATION_KEY`, `KPK_PARANG_OPS_URL`, `KPK_PARANG_OPS_KEY`. Tanpa itu
+  integrasi mati dan semua tetap seperti sebelumnya. Tidak perlu migrasi.
+
+## 20 Desember 2026: jurnal multi-baris
+
+- Form Jurnal punya **+ Pecah sisi kredit / debet**: satu transaksi bisa dibayar dari beberapa akun, mis. belanja
+  Rp1 jt = Rp400 rb tunai + Rp600 rb utang, atau gaji Rp3 jt = Rp2,5 jt kas + Rp500 rb potong bon. Akun utama mendapat sisanya.
+- Di daftar Jurnal tampil sebagai beberapa baris dengan nomor bukti yang sama (baris lanjutan bertanda ↳). Laporan, arus kas,
+  utang per pihak, dan cadangan Excel membaca tiap pasangan. Jurnal lama tidak berubah. Tidak perlu migrasi.
+
+## 20 Desember 2026: beli aset cukup dicatat sekali
+
+- Form **Aset Tetap** punya isian **Dibayar dari** (kas/bank atau utang), pihak, nomor nota, dan jatuh tempo. Jurnal
+  pembeliannya (Dr Peralatan) dibuat otomatis, ikut berubah bila asetnya diubah, dan ikut batal bila asetnya dibatalkan.
+- Jurnal itu ditandai "dari Aset Tetap" di menu Jurnal dan hanya bisa diubah lewat asetnya. Pembelian yang sudah
+  dijurnal sendiri: pilih "Sudah dicatat di Jurnal". Alat lama tetap tanpa jurnal (saldo awal). Tidak perlu migrasi.
+- Aturan repo: koneksi ke Parang-ops kini diperbolehkan untuk data yang dibutuhkan (Majoo tetap tidak).
+
 ## 19 Desember 2026: utang & piutang 12 bulan di Neraca, dan tanda tangan laporan
 
 - **Neraca**: utang dan piutang dibagi menjadi jatuh tempo dalam 12 bulan dan sesudahnya, dari **Cicilan / bulan** di
@@ -33,6 +80,14 @@
   jatuh tempo; tabel laporan di layar sempit tidak lagi menutupi sebagian angka saat digeser.
 - `engine.ts` dan struktur database tidak berubah, tidak perlu migrasi. Rumus PBJT tidak diubah; usulan perubahannya
   disimpan di branch `simpan/perbaikan-pajak`.
+
+## 17 Desember 2026: pelunasan supplier di Arus Kas
+
+- Pelunasan Utang Usaha tidak lagi selalu masuk "beban operasional lainnya", tetapi mengikuti asal tagihannya (bahan baku,
+  gaji, alat, dan seterusnya). Total arus kas dan laporan lain tidak berubah. Pilih pihak yang sama saat membeli dan melunasi.
+- Hanya untuk jurnal yang dicatat sejak rilis 20 Des 2026 (`CASH_FLOW_BY_SOURCE_FROM`): pelunasan yang sudah ada tetap di
+  baris lamanya, jadi tidak ada angka laporan yang bergeser.
+- `engine.ts` berubah (angka patokan tetap). Tidak perlu migrasi.
 
 ## 17 Desember 2026: utang & piutang per pihak
 

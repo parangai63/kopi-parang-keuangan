@@ -2,7 +2,7 @@
 
 Web app akuntansi Kopi Parang, pengganti file Excel Laporan Keuangan 2026 v2.
 
-**Aplikasi terpisah.** Tidak terhubung ke Majoo maupun Parang-ops. Parang-ops mengurus barang
+**Aplikasi sendiri.** Tidak terhubung ke Majoo; boleh mengambil data dari Parang-ops bila dibutuhkan. Parang-ops mengurus barang
 (stok, resep, staf); aplikasi ini mengurus uang (omzet, jurnal, aset, pajak, laporan).
 Tiga angka bulanan dari Parang-ops diketik manual saat tutup buku.
 
@@ -68,7 +68,7 @@ npm run akun -- siapkan       # username dari nama + password sementara, ditampi
 ```
 
 Lalu deploy backend dan frontend. Owner lupa password: `npm run akun -- reset <username>`.
-Isi ulang dari awal (menghapus SEMUA data): `SEED_RESET=1 npm run seed`.
+Isi ulang dari awal (menghapus SEMUA data, hanya diizinkan di database lokal): `SEED_RESET=1 npm run seed`.
 
 Untuk memakai data keuangan asli dari Excel v2, jalankan `npm run seed:legacy` (password sementara dibuat acak dan ditampilkan sekali)
 — hanya di database yang aman untuk data asli.
