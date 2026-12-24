@@ -7,10 +7,12 @@ interface Props {
   disabled?: boolean;
   placeholder?: string;
   id?: string;
+  /** nama kolom untuk pembaca layar, bila tidak ada label yang terlihat */
+  ariaLabel?: string;
 }
 
 /** Input Rupiah: diketik bebas, diformat 1.234.567 saat keluar fokus. Kosong = null (≠ 0). */
-export default function MoneyInput({ value, onChange, disabled, placeholder, id }: Props) {
+export default function MoneyInput({ value, onChange, disabled, placeholder, id, ariaLabel }: Props) {
   const [text, setText] = useState(value == null ? "" : num(value));
   const [focused, setFocused] = useState(false);
 
@@ -21,6 +23,7 @@ export default function MoneyInput({ value, onChange, disabled, placeholder, id 
   return (
     <input
       id={id}
+      aria-label={ariaLabel}
       className="money"
       inputMode="numeric"
       autoComplete="off"

@@ -110,7 +110,8 @@ Daftar jenis ada di `masterDataService.ts` dan `frontend/src/utils/options.ts`; 
 * **Jejak audit**: setiap tambah, ubah, batal, verifikasi, tutup, dan buka kembali menulis `audit_logs`
   (before/after). Tidak ada endpoint untuk menghapus audit log.
 * Cek dengan Parang-ops (selisih pembelian > 5%, omzet > 2%) **tidak memblokir** tutup buku — hanya ditandai.
-* Data gaji per karyawan **tidak** disimpan di aplikasi ini.
+* Tarif dan gaji per karyawan (menu Gaji, spesifikasi Logika 20) **hanya untuk owner**. Jangan tampilkan nominal per orang di jurnal,
+  laporan, atau endpoint yang bisa dibuka admin.
 
 ## 5. Hak akses (dicek di server, bukan hanya disembunyikan di UI)
 

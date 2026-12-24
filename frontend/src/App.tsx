@@ -14,6 +14,7 @@ import PartyBalancesPage from "./pages/PartyBalances";
 import ReportsPage from "./pages/Reports";
 import AnalysisPage from "./pages/Analysis";
 import AssetsPage from "./pages/Assets";
+import PayrollPage from "./pages/Payroll";
 import PartiesPage from "./pages/Parties";
 import ClosingPage from "./pages/Closing";
 import SettingsPage from "./pages/Settings";
@@ -57,6 +58,8 @@ function AppContent() {
               return <AnalysisPage />;
             case "aset":
               return <AssetsPage />;
+            case "gaji":
+              return <PayrollPage />;
             case "pihak":
               return <PartiesPage />;
             case "tutup-buku":

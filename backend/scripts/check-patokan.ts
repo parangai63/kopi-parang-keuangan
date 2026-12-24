@@ -8,6 +8,7 @@ import { cashBalanceAt } from "../src/engine/cashBalance";
 import type { EngineInput } from "../src/engine/types";
 import { compareWithMutasi, readExcelV2 } from "../prisma/excelData";
 import { applyMaturity, carryForwardParties, OpeningItem, splitMaturity, partyAccountKind, partyBalancesAt } from "../src/engine/partyBalance";
+import { Attendance, computePay, payrollPeriod } from "../src/engine/payroll";
 import { expectsReceipt, hasReceipt } from "../src/utils/receipt";
 
 const fmt = (n: number) => new Intl.NumberFormat("id-ID").format(n);
@@ -297,5 +298,27 @@ flag("Jatuh tempo dipotong ke akhir bulan (30 Nov)", landlord.items[0].dueDate =
 const c4 = cf([jr("2026-10-10", UU, "Kas Bank", 10_000_000, "Pemilik Tempat")], { settings: rentOn("2026-10-15") });
 check("Bayar sewa bulan pertama di tengah bulan → baris sewa", c4.cashFlowLines.OP5[10], -10_000_000);
 check("Tanpa pengaturan sewa: tidak ada tagihan", cf([]).autoJournal.filter((j) => j.sourceType === "rent").length, 0);
+
+// ---------- Logika 20: gaji harian per periode ----------
+console.log("\nGaji harian");
+const rules = { lateMode: "PER_EVENT" as const, lateAmount: 10_000, sickPaid: true, halfDayMeal: true };
+const rate = { dailyRate: 100_000, mealPerDay: 15_000, overtimePerHour: 12_500 };
+const att: Attendance = { fullDays: 24, halfDays: 1, sickDays: 1, leaveDays: 2, lateCount: 3, lateMinutes: 45, overtimeHours: 4.5, bonus: 200_000, bonCut: 300_000 };
+const pay = computePay(rules, rate, att);
+check("Gaji pokok 24 + ½ + 1 sakit = 25,5 hari", pay.base, 2_550_000);
+check("Uang makan 25 hari (sakit tidak dapat)", pay.meal, 375_000);
+check("Lembur 4,5 jam", pay.overtime, 56_250);
+check("Beban gaji setelah potongan telat 3 kali", pay.gross, 3_151_250);
+check("Diterima setelah potong bon", pay.net, 2_851_250);
+check("Potongan telat per menit", computePay({ ...rules, lateMode: "PER_MINUTE", lateAmount: 1_000 }, rate, att).lateCut, 45_000);
+check("Sakit tidak dibayar bila aturannya begitu", computePay({ ...rules, sickPaid: false }, rate, att).base, 2_450_000);
+check("Setengah hari tanpa uang makan", computePay({ ...rules, halfDayMeal: false }, rate, att).meal, 360_000);
+check("Potongan telat tidak membuat gaji minus", computePay(rules, rate, { ...att, fullDays: 0, halfDays: 0, sickDays: 0, overtimeHours: 0, bonus: 0, bonCut: 0 }).net, 0);
+const period = (y: number, m: number, prev: string | null) => { const d = payrollPeriod(y, m, prev); return `${d.from} ${d.to} ${d.payDate}`; };
+flag("Januari 2027 mulai tanggal 1", period(2027, 1, null) === "2027-01-01 2027-01-28 2027-01-29");
+flag("Februari 2027 mulai 29 Januari, dibayar 28 Februari", period(2027, 2, "2027-01-28") === "2027-01-29 2027-02-28 2027-02-28");
+flag("Maret 2027 mulai 1 Maret", period(2027, 3, "2027-02-28") === "2027-03-01 2027-03-28 2027-03-29");
+flag("Februari 2028 (kabisat) dibayar tanggal 29", period(2028, 2, "2028-01-28") === "2028-01-29 2028-02-28 2028-02-29");
+flag("Januari 2028 melewati pergantian tahun", period(2028, 1, "2027-12-28") === "2027-12-29 2028-01-28 2028-01-29");
 console.log(fail ? `\n${fail} angka tidak cocok.` : "\nSemua angka cocok dengan Excel v2, dan skenario Parang-ops & tahun baru lolos.");
 process.exit(fail ? 1 : 0);

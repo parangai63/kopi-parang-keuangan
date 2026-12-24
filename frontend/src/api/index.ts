@@ -2,7 +2,7 @@
 import { api, apiDownload, qs } from "./client";
 import type {
   Account, AssetList, OpsFiguresFromParangOps, AuditRow, BalanceSheetReport, CashFlowReport, ClosingPreview, DailyDay, DailyMonth,
-  Dashboard, EquityReport, EventItem, EventResult, GeneralLedgerReport, JournalPage, KasirOverview, Me, NoteSection, NotesReport, OpeningDetail, Party, PartyBalanceData, ReconciliationPageData,
+  Dashboard, EquityReport, EventItem, EventResult, GeneralLedgerReport, JournalPage, KasirOverview, Me, NoteSection, NotesReport, OpeningDetail, Party, PartyBalanceData, PayrollAttendance, PayrollDetail, PayrollSetup, ReconciliationPageData,
   ProfitLossReport, Provisional, SalesRecapReport, Settings, TaxReport, TrialBalanceRow, UserRow,
 } from "../types";
 
@@ -120,6 +120,7 @@ export interface ResetCounts {
   parties: number; events: number; eventNotes: number;
   /** jumlah akun yang saldo awalnya bukan 0 */
   openingBalances: number;
+  payrolls: number; payrollRates: number;
   extraYears: number[];
 }
 
@@ -130,6 +131,20 @@ export const resetApi = {
   /** Cadangan Excel format laporan v2; lebih dari satu tahun buku → .zip. */
   backupExcel: () => apiDownload("/reset/backup.xlsx"),
   run: (body: { confirm: string; password: string }) => api<ResetCounts>("/reset", { method: "POST", body }),
+};
+
+/** Gaji (owner). */
+export const payrollApi = {
+  setup: () => api<PayrollSetup>("/payroll/setup"),
+  saveSetup: (body: PayrollSetup) => api<PayrollSetup>("/payroll/setup", { method: "PUT", body }),
+  list: () => api<{ year: number; closedMonth: number; rows: { id: number; month: number; status: PayrollDetail["status"] }[] }>("/payroll"),
+  create: (month: number) => api<PayrollDetail>("/payroll", { method: "POST", body: { month } }),
+  get: (id: number) => api<PayrollDetail>(`/payroll/${id}`),
+  save: (id: number, body: { startDate: string; endDate: string; payDate: string; cashAccountId: number | null; lines: (PayrollAttendance & { partyId: number; note: string })[] }) =>
+    api<PayrollDetail>(`/payroll/${id}`, { method: "PUT", body }),
+  remove: (id: number) => api<Id>(`/payroll/${id}`, { method: "DELETE" }),
+  approve: (id: number, expectedNet: number) => api<PayrollDetail>(`/payroll/${id}/approve`, { method: "POST", body: { expectedNet } }),
+  reopen: (id: number) => api<PayrollDetail>(`/payroll/${id}/reopen`, { method: "POST" }),
 };
 
 export const masterApi = {

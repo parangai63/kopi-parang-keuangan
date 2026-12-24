@@ -17,7 +17,7 @@ Sistem Excel saat ini terdiri dari 18 sheet: 5 sheet input (Pengaturan, Omzet Ha
 - Rekap Omzet & KPI, Analisis Event, Rekonsiliasi Pajak (PBJT), Dashboard, dan daftar Review temuan
 - Tutup buku bulanan, hak akses per peran, riwayat perubahan, ekspor ke Excel/PDF
 
-**Di luar lingkup:** koneksi apa pun ke Majoo, stok per item, resep dan HPP per menu, absensi staf, penggajian, serta e-Faktur atau pelaporan pajak online.
+**Di luar lingkup:** koneksi apa pun ke Majoo, stok per item, resep dan HPP per menu, pencatatan absensi harian staf (ada di website Operasional), serta e-Faktur atau pelaporan pajak online.
 
 **Aplikasi ini berdiri sendiri.** Kopi Parang punya dua aplikasi internal dengan tugas berbeda: Parang-ops mengurus barang dan operasional kedai, sedangkan aplikasi ini mengurus uang dan laporan keuangan. Keduanya boleh terhubung bila Keuangan membutuhkan data dari Parang-ops (keputusan 20 Des 2026). Angka POS diambil dari laporan tutup kasir Majoo dan diinput manual. Tiga angka dari Parang-ops diambil lewat tombol di Tutup Buku (atau diketik), dicek admin, lalu disimpan, dengan aturan di bagian Batas dengan Parang-ops. Sebaliknya, Parang-ops membaca pendapatan bersih dari sini untuk kartu Food Cost %.
 
@@ -111,7 +111,7 @@ Aturan tambahan:
 
 ## Modul & fitur
 
-Ada 8 modul input dan 12 modul laporan. Hampir setiap modul punya padanan sheet di Excel v2, jadi tim bisa membuka sheet itu untuk melihat contoh tampilan dan angka yang diharapkan. Modul Pihak dan Tutup Buku baru, karena aplikasi ini terpisah dari Parang-ops.
+Ada 9 modul input dan 12 modul laporan. Hampir setiap modul punya padanan sheet di Excel v2, jadi tim bisa membuka sheet itu untuk melihat contoh tampilan dan angka yang diharapkan. Modul Pihak dan Tutup Buku baru, karena aplikasi ini terpisah dari Parang-ops.
 
 ### Modul input
 
@@ -121,6 +121,7 @@ Ada 8 modul input dan 12 modul laporan. Hampir setiap modul punya padanan sheet 
 | Jurnal | JURNAL | Form satu transaksi: tanggal, akun debet, akun kredit (dropdown dari daftar akun), nominal, keterangan, nomor nota, tag event, pihak. Satu sisi boleh dipecah lewat baris tambahan (mis. gaji dibayar sebagian dari kas dan sebagian memotong bon, atau belanja setengah tunai setengah utang): akun utama di sisi itu mendapat sisanya. Nomor bukti otomatis (JU-0001 dst). Tombol cepat Pindah kas, Prive, Setoran modal, dan Bayar gaji: pengguna memilih kasnya, akun debet/kredit diisi aplikasi; gaji yang dipotong bon disimpan sekaligus sebagai dua jurnal (Beban Gaji / Kas dan Beban Gaji / Piutang Lainnya). Filter per bulan, akun, event, jenis, dan pengeluaran yang belum ada notanya (Logika 17). Foto nota (opsional, bisa langsung dari kamera HP); di daftar ditandai ikon kamera dan dibuka saat diklik. |
 | Cocokkan Saldo | (baru) | Per akun kas dan tanggal: saldo menurut aplikasi, saldo sebenarnya (mutasi bank atau hitung fisik), selisih, dan penjelasannya. Riwayat bisa diekspor. |
 | Aset Tetap | ASET TETAP | Nama aset, tanggal perolehan, harga, masa manfaat (tahun), dibayar dari (kas/bank, utang, atau "sudah dicatat di Jurnal"), pihak, no. nota, jatuh tempo. Jadwal penyusutan per bulan dan nilai buku tampil otomatis. |
+| Gaji | (baru) | Khusus owner. Tarif per karyawan dan aturan potongan, jumlah hari masuk per periode, hitungan gaji, persetujuan yang membuat jurnal, rekap, dan slip (Logika 20). |
 | Pihak | (baru) | Daftar karyawan dan supplier. Ejaan nama harus sama dengan master Staff dan Suppliers di Parang-ops. Dipakai untuk bon karyawan, utang/piutang, dan pihak di jurnal. Pinjaman bisa diisi cicilan pokok per bulan. |
 | Daftar Akun | AKUN | Kode, nama, kelompok, pos laporan, saldo normal, kategori arus kas, baris arus kas, saldo awal, rincian saldo awal per pihak. |
 | Pengaturan | PENGATURAN | Nama usaha, tahun buku, bulan tutup buku, tarif PBJT, harga termasuk pajak (ya/tidak), akui estimasi PBJT kurang bayar (ya/tidak), target omzet, batas rasio biaya, batas selisih tunai, batas nota wajib, nama penyusun dan penyetuju laporan, toleransi cek Parang-ops. |
@@ -371,6 +372,22 @@ Keputusan owner (21 Des 2026): harga sewa disepakati per tahun, dibayar per bula
 - Cadangan Excel: tagihan sewa ditulis sebagai angka di sheet JURNAL (tidak ada rumusnya di v2).
 - Jangan mencatat sewa bulan yang sama secara manual; pembayaran sewa yang dicatat sebelum fitur ini tidak berubah.
 
+### 20. Gaji karyawan
+
+Keputusan owner (24 Des 2026): gaji dihitung per hari, periode berakhir tanggal 28, dibayar tanggal 29.
+
+- Diterima = gaji pokok + uang makan + lembur + bonus − potongan telat − potongan bon.
+  - Gaji pokok = tarif harian × (hari masuk + ½ × setengah hari + hari sakit bila aturannya dibayar). Izin tidak dibayar.
+  - Uang makan per hari masuk; setengah hari dapat penuh atau tidak menurut aturan; sakit tidak dapat.
+  - Lembur = jam × tarif per jam. Lanjut shift pagi ke sore dihitung 1 hari + lembur, bukan 2 hari.
+  - Potongan telat: tidak dipotong, per kejadian, atau per menit; paling banyak sebesar upah yang didapat.
+- Periode baru mulai sehari setelah gajian sebelumnya; gajian pertama mulai tanggal 1. Februari tanpa tanggal 29 dibayar tanggal 28, supaya bebannya tetap di bulan itu. Periode tidak boleh tumpang tindih.
+- Draf dihitung dengan tarif saat ini. Saat disetujui, tarif, aturan, dan hasilnya dibekukan (`payrolls.snapshot`), jadi kenaikan tarif tidak mengubah slip lama.
+- Persetujuan membuat jurnal pada tanggal bayar: Dr Beban Gaji / Cr kas sebesar total yang diserahkan (satu jurnal, tanpa rincian orang), dan Dr Beban Gaji / Cr Piutang Lainnya per karyawan untuk potongan bon. Jurnal ini tidak bisa diubah dari menu Jurnal.
+- Membatalkan persetujuan ikut membatalkan jurnalnya, hanya selama bulan itu belum ditutup.
+- Beban gaji diakui saat dibayar. Gaji hari kerja setelah tanggal 28 masuk ke bulan berikutnya, termasuk tanggal 29–31 Desember ke tahun berikutnya.
+- Absensi diisi jumlahnya per orang. Mengambilnya dari website Operasional belum dibuat.
+
 ## Alur kerja
 
 Data masuk setiap hari dari kasir dan admin, lalu owner menutup buku sekali sebulan. Laporan resmi hanya memuat bulan yang sudah ditutup.
@@ -463,7 +480,7 @@ Ini data keuangan dan pajak usaha, jadi keamanan dan jejak audit sama pentingnya
 | Tampilan mobile | Halaman Omzet Harian dan Dashboard harus nyaman dipakai di HP (layar 360 px). Halaman laporan cukup nyaman di laptop dan tablet. |
 | Performa | Laporan tahunan dengan 5.000 jurnal tampil di bawah 2 detik. Hitung di database (query agregat), bukan memuat semua baris ke browser. |
 | Format angka | Rupiah tanpa desimal, pemisah ribuan titik (1.234.567), angka negatif dalam kurung atau tanda minus, tanggal format Indonesia (12 Okt 2026). |
-| Data pribadi | Data gaji per karyawan tidak disimpan di aplikasi ini (sama seperti Excel v2, yang sengaja tidak membawa sheet GAJI). |
+| Data pribadi | Tarif dan gaji per karyawan hanya bisa dibuka owner, dan dicek di server (keputusan owner 24 Des 2026, menggantikan aturan lama "tidak disimpan"). Admin hanya melihat jurnal total gaji dan potongan bon. Cadangan JSON memuat data ini; cadangan Excel tidak. |
 | Lingkungan | Minimal dua lingkungan: uji (staging) dan produksi. Data asli tidak dipakai di laptop pengembang tanpa izin owner. |
 
 ## Tahapan pengerjaan

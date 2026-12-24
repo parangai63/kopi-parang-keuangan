@@ -109,6 +109,8 @@ type Line = { accountId: number; debit: bigint; credit: bigint };
 
 /** Jurnal umum yang dibuat dari Aset Tetap: hanya boleh diubah/dibatalkan lewat asetnya. */
 export const ASSET_SOURCE = "fixed_asset";
+/** Jurnal gaji yang dibuat saat gaji disetujui: hanya berubah lewat menu Gaji. */
+export const PAYROLL_SOURCE = "payroll";
 
 /** `hasPhoto` = jurnal yang diedit sudah punya foto nota (dipakai bila form tidak mengirim foto baru). */
 export async function validate(input: JournalInput, hasPhoto = false) {
@@ -287,8 +289,9 @@ export async function getJournalPhoto(id: number) {
   return { image: r.image, updatedAt: r.updatedAt };
 }
 
-const fromAsset = (e: { sourceType: string | null }, verb: string) => {
+const fromSource = (e: { sourceType: string | null }, verb: string) => {
   if (e.sourceType === ASSET_SOURCE) throw badRequest(`Jurnal ini dibuat dari menu Aset Tetap. ${verb} lewat menu Aset Tetap.`);
+  if (e.sourceType === PAYROLL_SOURCE) throw badRequest("Jurnal ini dibuat dari menu Gaji. Owner bisa membatalkan persetujuan gajinya di sana.");
 };
 
 export async function updateJournal(user: SessionUser, id: number, input: JournalInput) {
@@ -296,7 +299,7 @@ export async function updateJournal(user: SessionUser, id: number, input: Journa
   const existing = await prisma.journalEntry.findUnique({ where: { id }, include });
   if (!existing || existing.voidedAt) throw notFound("Jurnal tidak ditemukan.");
   if (existing.kind !== "UMUM") throw badRequest("Jurnal sistem tidak bisa diedit manual.");
-  fromAsset(existing, "Ubah pembelian aset");
+  fromSource(existing, "Ubah pembelian aset");
   assertDateOpen(s, toISODate(existing.date));
   const hasPhoto = !!(await prisma.journalReceipt.findUnique({ where: { entryId: id }, select: { entryId: true } }));
   const v = await validate(input, hasPhoto);
@@ -309,7 +312,7 @@ export async function voidJournal(user: SessionUser, id: number) {
   const existing = await prisma.journalEntry.findUnique({ where: { id }, include });
   if (!existing || existing.voidedAt) throw notFound("Jurnal tidak ditemukan.");
   if (existing.kind !== "UMUM") throw badRequest("Jurnal sistem tidak bisa dibatalkan manual.");
-  fromAsset(existing, "Batalkan asetnya");
+  fromSource(existing, "Batalkan asetnya");
   assertDateOpen(s, toISODate(existing.date));
   await prisma.$transaction(async (tx) => {
     const entry = await tx.journalEntry.update({ where: { id }, data: { voidedAt: new Date(), voidedById: user.id } });

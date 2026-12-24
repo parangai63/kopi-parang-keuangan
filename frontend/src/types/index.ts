@@ -595,3 +595,30 @@ export interface AuditRow {
   before: unknown;
   after: unknown;
 }
+
+// ---------- gaji (payrollService) ----------
+export interface PayrollRules { lateMode: "NONE" | "PER_EVENT" | "PER_MINUTE"; lateAmount: number; sickPaid: boolean; halfDayMeal: boolean }
+export interface PayrollSetup {
+  rules: PayrollRules;
+  staff: { partyId: number; name: string; position: string; dailyRate: number | null; mealPerDay: number; overtimePerHour: number }[];
+}
+export interface PayrollAttendance {
+  fullDays: number; halfDays: number; sickDays: number; leaveDays: number; lateCount: number; lateMinutes: number; overtimeHours: number;
+  bonus: number; bonCut: number;
+}
+export interface PayrollAmounts { base: number; meal: number; overtime: number; bonus: number; lateCut: number; gross: number; bonCut: number; net: number }
+export interface PayrollDetail {
+  id: number; year: number; month: number; status: "DRAFT" | "APPROVED";
+  startDate: string; endDate: string; payDate: string; cashAccountId: number | null; days: number;
+  rules: PayrollRules;
+  rows: {
+    partyId: number; name: string; position: string; hasRate: boolean; note: string; bonBalance: number;
+    rates: { dailyRate: number; mealPerDay: number; overtimePerHour: number }; attendance: PayrollAttendance; amounts: PayrollAmounts;
+  }[];
+  totals: PayrollAmounts;
+  /** harus dibetulkan sebelum disetujui */
+  problems: string[];
+  /** boleh disetujui, tetapi perlu diperiksa */
+  warnings: string[];
+  vouchers: string[];
+}

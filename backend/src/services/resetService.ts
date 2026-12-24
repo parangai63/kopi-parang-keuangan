@@ -7,6 +7,7 @@
 //
 // Dihapus : omzet harian (+ bon), semua jurnal (termasuk arsip jurnal sistem), aset tetap, SSPD, angka
 //           Parang-ops, riwayat tutup buku, cocokkan saldo, rincian saldo awal per pihak, pihak, event (+ catatan),
+//           gaji (tarif dan riwayatnya; aturan gaji tetap),
 //           tahun buku selain yang pertama (+ teks CALK-nya).
 // Diubah  : saldo awal semua akun → 0; bulan tutup buku tahun pertama → 0 (belum ada yang ditutup).
 // Tetap   : daftar akun, pengguna & password, pengaturan tahun pertama, teks CALK tahun pertama, audit log.
@@ -54,6 +55,8 @@ async function counts(db: Db) {
     events: await db.event.count(),
     eventNotes: await db.eventNote.count(),
     openingBalances: await db.account.count({ where: { openingBalance: { not: 0n } } }),
+    payrolls: await db.payroll.count(),
+    payrollRates: await db.payrollRate.count(),
     extraYears: years.map((y) => y.fiscalYear),
   };
 }
@@ -63,7 +66,7 @@ type Counts = Awaited<ReturnType<typeof counts>>;
 const isEmpty = (c: Counts) =>
   c.closedMonth === 0 && c.extraYears.length === 0 &&
   [c.dailySales, c.manualJournals, c.systemJournals, c.assets, c.taxFilings, c.opsFigures, c.closings, c.reconciliations,
-    c.openingDetails, c.parties, c.events, c.eventNotes, c.openingBalances].every((n) => n === 0);
+    c.openingDetails, c.parties, c.events, c.eventNotes, c.openingBalances, c.payrolls, c.payrollRates].every((n) => n === 0);
 
 export async function resetPreview() {
   assertEnabled();
@@ -92,6 +95,9 @@ export async function resetBackup() {
     opsMonthlyFigures: await db.opsMonthlyFigure.findMany(),
     periodClosings: await db.periodClosing.findMany(),
     cashReconciliations: await db.cashReconciliation.findMany(),
+    payrollRules: await db.payrollRule.findMany(),
+    payrollRates: await db.payrollRate.findMany(),
+    payrolls: await db.payroll.findMany({ include: { lines: true } }),
   });
 }
 
@@ -125,6 +131,8 @@ export async function executeReset(user: SessionUser, body: { confirm?: unknown;
       await tx.openingBalanceDetail.deleteMany({});
       await tx.eventNote.deleteMany({});
       await tx.event.deleteMany({});
+      await tx.payroll.deleteMany({}); // payroll_lines ikut (cascade)
+      await tx.payrollRate.deleteMany({});
       await tx.party.deleteMany({});
       await tx.reportNote.deleteMany({ where: { fiscalYear: { gt: before.firstYear } } });
       await tx.setting.deleteMany({ where: { fiscalYear: { gt: before.firstYear } } });

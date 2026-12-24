@@ -257,19 +257,19 @@ export async function upsertParty(
 }
 
 /**
- * Hapus pihak. Belum dipakai → dihapus permanen. Sudah dipakai (jurnal, bon karyawan, rincian saldo awal) →
+ * Hapus pihak. Belum dipakai → dihapus permanen. Sudah dipakai (jurnal, bon karyawan, rincian saldo awal, gaji) →
  * dinonaktifkan supaya riwayat tetap utuh; pihak tidak muncul lagi di dropdown.
  */
 export async function removeParty(user: SessionUser, id: number): Promise<RemoveResult> {
   const before = await prisma.party.findUnique({
     where: { id },
-    include: { _count: { select: { journalEntries: true, staffBons: true, openingBalanceDetails: true } } },
+    include: { _count: { select: { journalEntries: true, staffBons: true, openingBalanceDetails: true, payrollLines: true } }, payrollRate: { select: { partyId: true } } },
   });
   if (!before) throw notFound("Pihak tidak ditemukan.");
-  const { _count, ...row } = before;
+  const { _count, payrollRate, ...row } = before;
   // Pemilik tempat di pengaturan sewa otomatis juga dihitung dipakai: tagihan sewanya atas nama pihak ini.
   const rentUse = await prisma.setting.count({ where: { rentPartyId: id } });
-  if (_count.journalEntries + _count.staffBons + _count.openingBalanceDetails + rentUse > 0) {
+  if (_count.journalEntries + _count.staffBons + _count.openingBalanceDetails + _count.payrollLines + (payrollRate ? 1 : 0) + rentUse > 0) {
     const after = await prisma.party.update({ where: { id }, data: { isActive: false } });
     await logAudit(prisma, { userId: user.id, tableName: "parties", recordId: id, action: "UPDATE", before: row, after });
     return { id, removed: "deactivated", message: `"${row.name}" sudah dipakai, jadi dinonaktifkan (tidak muncul lagi di pilihan). Riwayatnya tetap ada.` };

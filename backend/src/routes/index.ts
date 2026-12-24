@@ -6,6 +6,7 @@ import { asyncHandler as h } from "../utils/httpError";
 import * as admin from "../controllers/adminController";
 import * as ops from "../controllers/operationsController";
 import * as report from "../controllers/reportController";
+import * as payroll from "../services/payrollService";
 import { listParties } from "../services/masterDataService";
 import { requireIntegrationKey } from "../middleware/integrationKey";
 import { opsFiguresFromParangOps, revenueForParangOps } from "../services/integrationService";
@@ -76,6 +77,18 @@ apiRoutes.get("/assets", staff, h(ops.getAssets));
 apiRoutes.post("/assets", staff, h(ops.postAsset));
 apiRoutes.put("/assets/:id", staff, h(ops.putAsset));
 apiRoutes.post("/assets/:id/void", ownerOnly, h(ops.postAssetVoid));
+
+// Gaji: tarif dan rincian per orang hanya untuk owner. Admin hanya melihat jurnal totalnya.
+const payrollId = (req: { params: Record<string, string> }) => Number(req.params.id) || 0;
+apiRoutes.get("/payroll/setup", ownerOnly, h(async (_req, res) => { res.json(await payroll.payrollSetup()); }));
+apiRoutes.put("/payroll/setup", ownerOnly, h(async (req, res) => { res.json(await payroll.savePayrollSetup(req.user!, req.body ?? {})); }));
+apiRoutes.get("/payroll", ownerOnly, h(async (_req, res) => { res.json(await payroll.listPayrolls()); }));
+apiRoutes.post("/payroll", ownerOnly, h(async (req, res) => { res.status(201).json(await payroll.createPayroll(req.user!, req.body?.month)); }));
+apiRoutes.get("/payroll/:id", ownerOnly, h(async (req, res) => { res.json(await payroll.getPayroll(payrollId(req))); }));
+apiRoutes.put("/payroll/:id", ownerOnly, h(async (req, res) => { res.json(await payroll.savePayroll(req.user!, payrollId(req), req.body ?? {})); }));
+apiRoutes.delete("/payroll/:id", ownerOnly, h(async (req, res) => { res.json(await payroll.deletePayroll(req.user!, payrollId(req))); }));
+apiRoutes.post("/payroll/:id/approve", ownerOnly, h(async (req, res) => { res.json(await payroll.approvePayroll(req.user!, payrollId(req), req.body?.expectedNet)); }));
+apiRoutes.post("/payroll/:id/reopen", ownerOnly, h(async (req, res) => { res.json(await payroll.reopenPayroll(req.user!, payrollId(req))); }));
 
 // Pihak & event
 apiRoutes.get("/parties", staff, h(admin.getParties));

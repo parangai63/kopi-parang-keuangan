@@ -22,6 +22,8 @@ function items(c: Preview): string[] {
     ["pihak (karyawan, supplier, dll.)", c.parties],
     ["event", c.events],
     ["catatan event", c.eventNotes],
+    ["gajian (absensi dan slip)", c.payrolls],
+    ["tarif gaji karyawan", c.payrollRates],
   ];
   const out = rows.filter(([, n]) => n > 0).map(([l, n]) => `${num(n)} ${l}`);
   if (c.openingBalances) out.push(`saldo awal ${num(c.openingBalances)} akun dijadikan 0`);
@@ -139,7 +141,7 @@ export default function ResetPanel() {
           <div>
             <p className="note" style={{ marginBottom: 6 }}><b>2. Unduh cadangan</b>: simpan salah satu file ini (boleh keduanya); berisi semua data sebelum dikosongkan.</p>
             <ul className="note" style={{ margin: "0 0 8px", paddingLeft: 18, lineHeight: 1.7 }}>
-              <li><b>Excel</b>: format laporan keuangan yang sama dengan file Excel lama (Laba Rugi, Neraca, Jurnal, dll.), bisa dibuka dan dicetak. Satu file per tahun buku; lebih dari satu tahun diunduh sebagai .zip.</li>
+              <li><b>Excel</b>: format laporan keuangan yang sama dengan file Excel lama (Laba Rugi, Neraca, Jurnal, dll.), bisa dibuka dan dicetak. Satu file per tahun buku; lebih dari satu tahun diunduh sebagai .zip. Rincian gaji per orang tidak ikut, hanya ada di JSON.</li>
               <li><b>JSON</b>: salinan data mentah yang paling lengkap, untuk tim teknis.</li>
             </ul>
             <div className="btns">

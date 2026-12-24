@@ -65,7 +65,7 @@ export default function JournalPage() {
   const canEdit = isOwner || user?.role === "ADMIN";
   // Sama dengan assertDateOpen di server: hanya tahun buku aktif dan bulan yang belum ditutup.
   const editable = (j: { kind: string; id?: number; year: number; month: number; sourceType?: string }) =>
-    j.kind === "UMUM" && j.sourceType !== "fixed_asset" && !!j.id && j.year === user?.fiscalYear && j.month > (user?.closedMonth ?? 0);
+    j.kind === "UMUM" && j.sourceType !== "fixed_asset" && j.sourceType !== "payroll" && !!j.id && j.year === user?.fiscalYear && j.month > (user?.closedMonth ?? 0);
 
   // Baris yang barusan disimpan: disorot sebentar dan digulir ke tengah layar setelah daftar dimuat ulang.
   const [savedId, setSavedId] = useState<number | null>(null);
@@ -252,6 +252,7 @@ export default function JournalPage() {
                     {j.description}
                     {j.event && <> <Pill tone="tag">{j.event}</Pill></>}
                     {j.sourceType === "fixed_asset" && <> <Pill tone="tag">dari Aset Tetap</Pill></>}
+                    {j.sourceType === "payroll" && <> <Pill tone="tag">dari Gaji</Pill></>}
                     {j.party && <span className="note"> · {j.party}</span>}
                     {j.receiptNo && <span className="note"> · {/^\s*tanpa nota/i.test(j.receiptNo) ? "" : "nota "}{j.receiptNo}</span>}
                     {!cont && j.hasPhoto && j.id && (

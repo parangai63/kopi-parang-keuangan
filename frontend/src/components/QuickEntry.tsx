@@ -17,7 +17,7 @@ export const QUICK: Record<QuickKind, { label: string; hint: string }> = {
   pindah: { label: "Pindah kas", hint: "Uang usaha pindah tempat, mis. setor laci ke bank atau isi kas warung. Tidak memengaruhi laba." },
   prive: { label: "Prive", hint: "Uang usaha diambil owner untuk keperluan pribadi. Bukan biaya, jadi tidak mengurangi laba." },
   modal: { label: "Setoran modal", hint: "Uang pribadi owner masuk ke usaha. Bukan pendapatan, jadi tidak menambah laba." },
-  gaji: { label: "Bayar gaji", hint: "Isi gaji penuh. Bila dipotong bon, isi potongannya; piutang karyawan itu ikut berkurang." },
+  gaji: { label: "Bayar gaji", hint: "Untuk gaji di luar menu Gaji. Gaji yang disetujui owner di menu Gaji sudah dijurnal otomatis, jadi jangan dicatat lagi. Isi gaji penuh. Bila dipotong bon, isi potongannya; piutang karyawan itu ikut berkurang." },
   sewa: { label: "Bayar sewa", hint: "Melunasi tagihan sewa bulanan yang dicatat otomatis. Biaya sewanya sudah masuk tiap bulan, jadi pembayaran ini hanya mengurangi utang sewa." },
 };
 

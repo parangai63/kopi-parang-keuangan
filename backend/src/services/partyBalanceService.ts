@@ -1,7 +1,7 @@
 // Utang & Piutang per pihak: hanya membaca. Dicatat dan dilunasi lewat Jurnal atau Omzet Harian (bon).
 import prisma from "../prismaClient";
 import { applyMaturity, carryForwardParties, OpeningItem, partyBalancesAt, splitMaturity } from "../engine/partyBalance";
-import { lastDayOfMonth } from "../engine/engine";
+import { ACC, lastDayOfMonth } from "../engine/engine";
 import { EngineResult } from "../engine/types";
 import { badRequest } from "../utils/httpError";
 import { fromISODate, todayJakarta, yearOf } from "../utils/dates";
@@ -55,6 +55,13 @@ export async function balanceSheetByMaturity(R: EngineResult, asOf?: string) {
     closing: applyMaturity(R.balanceSheet.closing, closing),
     unknownMaturity: closing.unknown,
   };
+}
+
+/** Sisa bon per karyawan (Piutang Lainnya) pada satu tanggal, untuk potongan gaji. */
+export async function bonBalances(date: string): Promise<Map<string, number>> {
+  const s = await getActiveSettings();
+  const rows = partyBalancesAt(await loadEngineInput(prisma, s), await openingItems(s.fiscalYear), date);
+  return new Map(rows.filter((r) => r.account === ACC.PIUTANG_LAIN).map((r) => [r.party, r.balance]));
 }
 
 /** Sisa utang/piutang satu pihak di satu akun per tanggal (untuk peringatan sebelum jurnal disimpan). */
